@@ -1,0 +1,881 @@
+<!doctype html>
+<html lang="en" data-static="1">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Growth Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #121110;
+  --surface-1: #1a1a19;
+  --surface-2: #232220;
+  --grid: #2c2c2a;
+  --text-primary: #f0efec;
+  --text-secondary: #c3c2b7;
+  --text-muted: #8f8d85;
+  --brand: #F57222;
+  --series-grid: #3987e5;   /* categorical slot 1 (dark) */
+  --series-trial: #d95926;  /* categorical slot 2 (dark) */
+  --series-buyer: #199e70;  /* categorical slot 3 (dark) */
+  --neutral-bar: #5c5a55;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --critical: #d03b3b;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text-primary); font: 15px/1.45 Montserrat, Arial, sans-serif; }
+header { position: sticky; top: 0; z-index: 5; background: rgba(18,17,16,.94); backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--grid); padding: 14px 24px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+h1 { font: 600 24px Oswald, Arial, sans-serif; letter-spacing: .5px; margin: 0; text-transform: uppercase; }
+h1 span { color: var(--brand); }
+.meta { color: var(--text-secondary); font-size: 13px; }
+.spacer { flex: 1; }
+button { font: 600 14px Montserrat, Arial, sans-serif; border: 0; border-radius: 6px; padding: 10px 18px; cursor: pointer; }
+#refresh { background: var(--brand); color: #14120F; }
+#refresh:disabled { opacity: .6; cursor: progress; }
+main { padding: 20px 24px 48px; max-width: 1600px; margin: 0 auto; }
+.note { background: var(--surface-1); border-left: 4px solid var(--warning); padding: 10px 14px; margin-bottom: 18px; color: var(--text-secondary); font-size: 14px; }
+.note.err { border-left-color: var(--critical); }
+h2 { font: 600 18px Oswald, Arial, sans-serif; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text-secondary); margin: 28px 0 12px; }
+h2 small { font: 400 13px Montserrat, Arial, sans-serif; text-transform: none; letter-spacing: 0; color: var(--text-muted); margin-left: 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+.tile { background: var(--surface-1); border-radius: 8px; padding: 16px 18px; border-top: 3px solid var(--grid); }
+.tile .lab { color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+.tile .val { font: 600 40px Oswald, Arial, sans-serif; margin: 4px 0 2px; }
+.tile .val small { font-size: 18px; color: var(--text-secondary); }
+.tile .tgt { color: var(--text-muted); font-size: 13px; }
+.tile .bar { height: 6px; background: var(--surface-2); border-radius: 3px; margin: 10px 0 8px; overflow: hidden; }
+.tile .bar i { display: block; height: 100%; border-radius: 3px; background: var(--text-muted); }
+.status { font-size: 13px; font-weight: 700; display: inline-flex; gap: 6px; align-items: center; }
+.status.good { color: var(--good); } .status.warn { color: var(--warning); } .status.bad { color: var(--critical); }
+.delta { font-size: 13px; color: var(--text-secondary); margin-left: 8px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); gap: 14px; }
+.card { background: var(--surface-1); border-radius: 8px; padding: 16px 18px; min-width: 0; }
+.card h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.card p.sub { margin: 2px 0 10px; color: var(--text-muted); font-size: 13px; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); margin-bottom: 8px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.legend i.dash { height: 0; border-top: 2px dashed var(--text-muted); border-radius: 0; width: 18px; vertical-align: 3px; }
+.cv { position: relative; height: 300px; }
+.empty { color: var(--text-muted); font-size: 14px; padding: 40px 0; text-align: center; height: auto; }
+.cv:has(.empty) { height: auto; }
+.filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+select, input[type=search] { background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--grid); border-radius: 6px; padding: 8px 10px; font: 14px Montserrat, Arial, sans-serif; }
+.tablewrap { overflow-x: auto; background: var(--surface-1); border-radius: 8px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; color: var(--text-secondary); font-weight: 600; padding: 10px 12px; border-bottom: 1px solid var(--grid); cursor: pointer; white-space: nowrap; user-select: none; }
+th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+td { padding: 9px 12px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+td.hook { min-width: 300px; max-width: 480px; }
+td.hook a { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+td.hook a { color: var(--text-primary); text-decoration: none; }
+td.hook a:hover { text-decoration: underline; }
+.pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.pill.grid { background: rgba(57,135,229,.18); color: #9cc4f5; }
+.pill.trial { background: rgba(217,89,38,.2); color: #f3a27f; }
+.act { font-weight: 700; white-space: nowrap; }
+.act.promote { color: var(--good); } .act.retire { color: var(--critical); } .act.fix { color: var(--warning); } .act.wait { color: var(--text-muted); }
+footer { color: var(--text-muted); font-size: 12px; margin-top: 24px; }
+/* calendar */
+.bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.seg { display: inline-flex; background: var(--surface-2); border: 1px solid var(--grid); border-radius: 6px; overflow: hidden; }
+.seg button { background: none; color: var(--text-secondary); border-radius: 0; padding: 7px 14px; font-size: 13px; }
+.seg button.on { background: #3a3936; color: var(--text-primary); }
+.btn { background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--grid); padding: 6px 12px; }
+.month { font: 600 22px Oswald, Arial, sans-serif; letter-spacing: .5px; margin: 0 4px; text-transform: uppercase; min-width: 190px; text-align: center; }
+.calwrap { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px; align-items: start; }
+.cal { background: var(--surface-1); border-radius: 8px; overflow: hidden; }
+.dow, .weeks { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.dow { border-bottom: 1px solid var(--grid); }
+.dow div { padding: 8px 10px; font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; }
+.day { min-width: 0; min-height: 150px; border-right: 1px solid var(--grid); border-bottom: 1px solid var(--grid); padding: 6px 6px 8px; cursor: pointer; }
+.day:nth-child(7n) { border-right: 0; }
+.day.out { background: #161615; } .day.out .dn { color: #5a5853; }
+.day.sel { outline: 2px solid var(--text-secondary); outline-offset: -2px; background: #1f1f1d; }
+.day.week { min-height: 420px; }
+.dh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+.dn { font: 600 15px Oswald, Arial, sans-serif; color: var(--text-secondary); width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; }
+.today .dn { background: var(--brand); color: #14120F; }
+.cnt { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+.chip { display: flex; gap: 5px; align-items: center; font-size: 11.5px; line-height: 1.25; padding: 3px 5px 3px 6px; border-radius: 4px; margin-bottom: 3px;
+  background: var(--surface-2); border-left: 3px solid; white-space: nowrap; overflow: hidden; }
+.week .chip { white-space: normal; align-items: flex-start; flex-wrap: wrap; }
+.chip.grid { border-left-color: var(--series-grid); } .chip.trial { border-left-color: var(--series-trial); }
+.chip.sched { background: transparent; outline: 1px dashed #4a4945; outline-offset: -1px; }
+.chip.err { background: rgba(208,59,59,.16); }
+.chip.c-red { box-shadow: inset 0 0 0 1px var(--critical); } .chip.c-amb { box-shadow: inset 0 0 0 1px rgba(250,178,25,.7); }
+.focus .chip { opacity: .4; } .focus .chip.on { opacity: 1; box-shadow: inset 0 0 0 2px var(--text-primary); }
+.chip .t { color: var(--text-muted); font-variant-numeric: tabular-nums; font-weight: 600; }
+.chip .h { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chip.sched .h { color: var(--text-secondary); }
+.chip .v { font-weight: 700; font-variant-numeric: tabular-nums; } .chip .v.hot { color: var(--good); }
+.chip .ic { color: var(--text-muted); }
+.bd { font: 700 10px Montserrat, Arial, sans-serif; padding: 0 4px; border-radius: 3px; background: #3a3936; color: var(--text-secondary); flex: none; cursor: pointer; }
+.w { flex: none; font-weight: 700; } .w.red { color: var(--critical); } .w.amb { color: var(--warning); }
+.more { font-size: 11.5px; color: var(--text-secondary); font-weight: 600; padding: 1px 6px; }
+.focusbar { display: flex; gap: 10px; align-items: center; background: var(--surface-2); border-radius: 6px; padding: 7px 12px; font-size: 13px; margin-bottom: 10px; color: var(--text-secondary); }
+.focusbar b { color: var(--text-primary); } .focusbar button { margin-left: auto; background: none; color: var(--text-muted); padding: 0; }
+.panel { background: var(--surface-1); border-radius: 8px; padding: 16px 18px; max-height: 1100px; overflow-y: auto; }
+.panel h3 { margin: 0; font: 600 22px Oswald, Arial, sans-serif; letter-spacing: .5px; text-transform: uppercase; }
+.panel .sub { color: var(--text-muted); font-size: 13px; margin: 2px 0 12px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+.stats div { background: var(--surface-2); border-radius: 6px; padding: 8px 10px; }
+.stats b { display: block; font: 600 22px Oswald, Arial, sans-serif; } .stats span { font-size: 11.5px; color: var(--text-muted); font-weight: 600; }
+.item { display: grid; grid-template-columns: 54px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--grid); }
+.item .tm { font: 600 15px Oswald, Arial, sans-serif; color: var(--text-secondary); }
+.item .hk { font-size: 13px; font-weight: 600; line-height: 1.35; }
+.item .mt { display: flex; gap: 8px; align-items: center; margin-top: 5px; font-size: 12px; color: var(--text-secondary); flex-wrap: wrap; }
+.item a { color: var(--brand); text-decoration: none; font-weight: 600; }
+.item select { padding: 2px 6px; font-size: 12px; }
+.st { font-weight: 700; } .st.pub { color: var(--good); } .st.sch { color: var(--text-secondary); } .st.err { color: var(--critical); }
+.warnline { font-size: 12px; font-weight: 700; margin-top: 4px; }
+.lanes { background: var(--surface-1); border-radius: 8px; padding: 14px 18px; min-width: 0; }
+.lanes svg text { font-family: Montserrat, Arial, sans-serif; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.clash { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 6px; }
+.clash th { cursor: default; padding: 7px 8px; } .clash td { padding: 7px 8px; white-space: nowrap; }
+.clash td.reel { white-space: normal; min-width: 180px; }
+.clash button { background: none; color: var(--brand); padding: 0; font-size: 13.5px; }
+.rs { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 0 2px; }
+.rs input[type=datetime-local] { background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--grid); border-radius: 6px; padding: 6px 8px; font: 13px Montserrat, Arial, sans-serif; color-scheme: dark; }
+.rs .save { background: var(--brand); color: #14120F; padding: 6px 12px; }
+.rs .msg { font-size: 12px; font-weight: 700; }
+/* intelligence */
+.ix-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+.ix-tiles .tile .val.word { font-size: 24px; margin: 8px 0 6px; line-height: 1.15; }
+.ix-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 620px); gap: 14px; align-items: start; }
+.ix-o { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; padding: 12px 0; border-top: 1px solid var(--grid); }
+.ix-th { width: 96px; height: 170px; border-radius: 6px; background: var(--surface-2) center/cover no-repeat; display: grid; place-items: center; color: var(--text-muted); font-size: 11px; text-align: center; }
+.ix-oh { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.ix-oh .acct { font-weight: 700; color: var(--text-primary); text-decoration: none; }
+.ix-x { font: 600 22px Oswald, Arial, sans-serif; color: var(--good); margin-left: auto; }
+.ix-q { font-size: 15px; font-weight: 600; margin: 6px 0 4px; line-height: 1.35; }
+.ix-q.cap { color: var(--text-secondary); font-weight: 400; font-style: italic; }
+.ix-s { font-size: 12.5px; color: var(--text-secondary); } .ix-s b { color: var(--text-muted); font-weight: 600; }
+.ix-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+.ix-chip { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); }
+.ix-chip.pat { background: rgba(245,114,34,.16); color: #f8a979; }
+.ix-chip.tier { background: none; border: 1px solid var(--grid); }
+.ix-acts { display: flex; gap: 14px; margin-top: 8px; font-size: 13px; font-weight: 600; } .ix-acts a { color: var(--brand); text-decoration: none; }
+.ix-tab { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.ix-tab th { cursor: default; padding: 7px 8px; } .ix-tab td { padding: 7px 8px; }
+.ix-mb { display: inline-block; height: 8px; border-radius: 0 4px 4px 0; vertical-align: middle; margin-right: 6px; background: var(--brand); }
+.ix-gap { font-weight: 700; white-space: nowrap; } .ix-gap.up { color: var(--good); } .ix-gap.dn { color: var(--warning); } .ix-gap.eq { color: var(--text-muted); font-weight: 600; }
+.ix-fs { display: grid; grid-template-columns: 170px minmax(0, 1fr) 70px; gap: 8px; align-items: center; font-size: 13px; margin: 6px 0; }
+.ix-fs .b { height: 13px; border-radius: 0 4px 4px 0; min-width: 2px; } .ix-fs .b + .b { margin-top: 3px; }
+.ix-add { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; } .ix-add input, .ix-add select { padding: 6px 8px; font-size: 13px; }
+.ix-add input { background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--grid); border-radius: 6px; font-family: Montserrat, Arial, sans-serif; }
+.ix-rm { background: none; color: var(--text-muted); padding: 0 4px; font-size: 13px; }
+#ix-scrape { background: var(--brand); color: #14120F; padding: 7px 14px; font-size: 13px; }
+#ix-scrape:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 1200px) { .ix-cols { grid-template-columns: 1fr; } .ix-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* read-only snapshot: no writes */
+html[data-static="1"] #refresh, html[data-static="1"] #publish, html[data-static="1"] [data-rs], html[data-static="1"] select[data-link], html[data-static="1"] #ix-scrape,
+html[data-static="1"] .ix-add, html[data-static="1"] .ix-rm { display: none !important; }
+@media (max-width: 1100px) { .calwrap, .grid2 { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .dow div { padding: 6px 2px; font-size: 10px; } .day { min-height: 90px; padding: 3px; } .chip .h, .chip .bd { display: none; } }
+@media (max-width: 600px) { .charts { grid-template-columns: 1fr; } main { padding: 16px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>@glennwrogers <span>·</span> Growth dashboard</h1>
+  <span class="meta" id="updated">Loading…</span>
+  <span class="spacer"></span>
+  <span class="meta">Read-only snapshot · built 2026-12-12 22:29 UTC</span>
+  <button id="publish" class="btn" title="Push exactly what this dashboard shows to the public web page (read-only)">Publish to web</button>
+  <button id="refresh" title="Pull fresh data from Instagram (about a minute)">Refresh data</button>
+</header>
+<main>
+  <div id="notes"></div>
+
+  <h2>Reach <small>the 5,000-view floor · reels 2–9 days old, so new posts don’t drag it down</small></h2>
+  <div class="tiles" id="t-reach"></div>
+
+  <h2>Content quality <small>owned by production &amp; editing</small></h2>
+  <div class="tiles" id="t-quality"></div>
+
+  <h2>Audience <small>owned by publishing</small></h2>
+  <div class="tiles" id="t-audience"></div>
+
+  <h2>Trends</h2>
+  <div class="charts">
+    <div class="card"><h3>Every reel: views by publish date</h3><p class="sub">Log scale · dashed line = 5,000-view floor</p>
+      <div class="legend"><span><i style="background:var(--series-grid)"></i>Grid</span><span><i style="background:var(--series-trial)"></i>Trial</span><span><i class="dash"></i>5,000 target</span></div>
+      <div class="cv"><canvas id="c-views"></canvas></div></div>
+    <div class="card"><h3>Watch time decides reach</h3><p class="sub">Average watch time vs views · dashed lines at 12 s (break-out) and 15 s (target)</p>
+      <div class="legend"><span><i style="background:var(--series-grid)"></i>Grid</span><span><i style="background:var(--series-trial)"></i>Trial</span></div>
+      <div class="cv"><canvas id="c-watch"></canvas></div></div>
+    <div class="card"><h3>The floor over time</h3><p class="sub">Median views of reels 2–9 days old, one point per day</p>
+      <div class="legend"><span><i style="background:var(--series-grid)"></i>Grid median</span><span><i style="background:var(--series-trial)"></i>Trial median</span><span><i class="dash"></i>Weekly milestone</span></div>
+      <div class="cv"><canvas id="c-floor"></canvas></div></div>
+    <div class="card"><h3>Followers</h3><p class="sub">Dashed line = straight path to 20,000 by 29 Dec 2026</p>
+      <div class="legend"><span><i style="background:var(--text-primary)"></i>Followers</span><span><i class="dash"></i>Path to 20,000</span></div>
+      <div class="cv"><canvas id="c-followers"></canvas></div></div>
+    <div class="card"><h3>Engaged viewers by country, this month</h3><p class="sub">Top 12 · buyer markets (AU, US, UK, CA) highlighted</p>
+      <div class="legend"><span><i style="background:var(--series-buyer)"></i>Buyer market</span><span><i style="background:var(--neutral-bar)"></i>Other</span></div>
+      <div class="cv"><canvas id="c-geo"></canvas></div></div>
+    <div class="card"><h3>Buyer-market share over time</h3><p class="sub">Share of engaged viewers and followers in AU, US, UK, CA</p>
+      <div class="legend"><span><i style="background:var(--series-buyer)"></i>Engaged viewers</span><span><i style="background:var(--text-secondary)"></i>Followers</span><span><i class="dash"></i>25% target</span></div>
+      <div class="cv"><canvas id="c-buyer"></canvas></div></div>
+  </div>
+
+  <h2>Reels <small>the 48-hour rule decides the action</small></h2>
+  <div class="filters">
+    <select id="f-kind"><option value="">Grid and trial</option><option value="grid">Grid only</option><option value="trial">Trial only</option></select>
+    <select id="f-days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option></select>
+    <select id="f-act"><option value="">Every action</option><option>Promote + boost</option><option>Hold</option><option>Retire hook</option><option>Too early</option><option>Fix caption</option></select>
+    <input type="search" id="f-q" placeholder="Search hooks">
+    <span class="meta" id="f-count"></span>
+  </div>
+  <div class="tablewrap"><table id="reels"><thead><tr>
+    <th data-k="published_utc">Posted</th><th data-k="kind">Type</th><th data-k="hook">Hook</th>
+    <th data-k="views" class="num">Views</th><th data-k="reach" class="num">Reach</th><th data-k="watch_s" class="num">Avg watch</th>
+    <th data-k="spk" class="num">Saves /1K</th><th data-k="shk" class="num">Shares /1K</th><th data-k="comments" class="num">Comments</th><th data-k="action">Action</th>
+  </tr></thead><tbody></tbody></table></div>
+  <h2>Calendar <small>every scheduled &amp; published post · Sydney time · click a day, or a body tag to follow one body</small></h2>
+  <div class="bar">
+    <span class="seg"><button id="v-month" class="on">Month</button><button id="v-week">Week</button></span>
+    <button class="btn" id="c-prev" aria-label="Previous">‹</button><span class="month" id="c-title"></span><button class="btn" id="c-next" aria-label="Next">›</button>
+    <button class="btn" id="c-today">Today</button>
+    <select id="c-kind"><option value="">Grid and trial</option><option value="grid">Grid only</option><option value="trial">Trial only</option></select>
+    <select id="c-status"><option value="">Every status</option><option value="published">Published</option><option value="scheduled">Scheduled</option><option value="attention">Needs attention</option><option value="clash">Clashes only</option></select>
+    <select id="c-body"><option value="">Every body</option></select>
+    <span class="spacer"></span>
+    <span class="legend"><span><i style="background:var(--series-grid)"></i>Grid</span><span><i style="background:var(--series-trial)"></i>Trial</span>
+      <span><span class="bd">S07·2/5</span> body · variant</span><span><b class="w red">⚠</b> &lt;24 h after a sibling</span><span><b class="w amb">⚠</b> inside the minimum gap</span><span>◷ scheduled</span></span>
+  </div>
+  <div id="c-focus"></div>
+  <div class="calwrap">
+    <div class="cal" id="cal"><div class="dow"><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div><div class="weeks" id="weeks"></div></div>
+    <div class="panel" id="c-panel"></div>
+  </div>
+  <p class="meta" style="margin-top:8px">Posts queued inside Meta Business Suite or Buffer appear here once they publish (picked up by the daily refresh).</p>
+
+  <h2>Shared bodies <small>variants that reuse the same body footage · spacing between them</small></h2>
+  <div class="tiles" id="t-bodies"></div>
+  <div class="grid2" style="margin-top:14px">
+    <div class="lanes"><h3 style="margin:0 0 2px;font-size:15px">Spacing between siblings</h3>
+      <p class="sub" style="margin:0 0 8px;color:var(--text-muted);font-size:13px">Each row is one body and starts at its first post · label = views · click a row to follow it in the calendar</p>
+      <div class="legend"><span><i style="background:var(--series-grid);border-radius:50%"></i>Grid</span><span><i style="background:var(--series-trial);border-radius:50%"></i>Trial</span>
+        <span><i style="border:2px solid var(--text-muted);background:none;border-radius:50%"></i>Not yet published</span>
+        <span><i style="height:3px;background:var(--critical);border-radius:0;vertical-align:3px"></i>gap &lt;24 h</span><span><i style="height:3px;background:var(--warning);border-radius:0;vertical-align:3px"></i>inside minimum gap</span></div>
+      <div id="lanes-wrap"><svg id="lanes" width="100%" role="img" aria-label="Spacing between sibling variants per body"></svg></div></div>
+    <div class="lanes"><h3 style="margin:0;font-size:15px">Upcoming clashes <span style="color:var(--text-muted);font-weight:400;font-size:13px">scheduled posts too close to a sibling</span></h3>
+      <table class="clash" id="clash"></table>
+      <p class="meta" style="margin:10px 0 0">“Earliest safe” = the minimum gap after the sibling before it. Moving a video uses the publisher’s own reschedule checks (it refuses published or publishing posts, past times and taken slots unless you tick Swap).</p></div>
+  </div>
+  <div class="tablewrap" style="margin-top:14px;padding:12px 16px;font-size:13px;color:var(--text-secondary)" id="b-method"></div>
+
+  <h2 id="intel">Intelligence <small>outliers in our niche only · business owners, sales &amp; leadership · public Instagram data</small></h2>
+  <div class="bar">
+    <select id="ix-period" aria-label="Period"><option value="14">Last 14 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select>
+    <select id="ix-min" aria-label="Outlier threshold"><option value="2">2× and up</option><option value="3" selected>3× and up</option><option value="5">5× and up</option><option value="10">10× and up</option></select>
+    <select id="ix-pat" aria-label="Hook pattern"><option value="">All hook patterns</option></select>
+    <select id="ix-tier" aria-label="Tier"><option value="">All tiers</option><option>Peer</option><option>Format</option><option>Leader</option><option>Benchmark</option></select>
+    <select id="ix-mkt" aria-label="Market"><option value="">All markets</option><option>AU</option><option>US</option><option>UK</option><option>CA</option></select>
+    <span class="spacer"></span><span class="meta" id="ix-meta"></span>
+    <button id="ix-scrape" title="Pull the watchlist's newest reels from Instagram via Apify (a few minutes)">Scrape now</button>
+  </div>
+  <div class="ix-tiles" id="ix-tiles"></div>
+  <div class="ix-cols">
+    <div class="card"><h3>Outlier feed</h3><p class="sub" id="ix-feedsub"></p>
+      <div class="seg" style="margin-bottom:6px"><button data-s="new" class="on">Newest</button><button data-s="x">Biggest multiplier</button></div>
+      <div id="ix-feed"></div><button class="btn" id="ix-more" style="margin-top:10px;display:none">Show more</button></div>
+    <div>
+      <div class="card"><h3>Hook patterns</h3><p class="sub">Share of niche outliers vs our own reels (last 90 days) · niche multiplier vs our median plays</p><table class="ix-tab" id="ix-pats"></table>
+        <p class="meta" style="margin:8px 0 0">Pattern = rules on the first two sentences of the spoken hook (first 6 s), else the on-screen hook; “Statement” = none of the rules fit, “No spoken hook” = music or silence and no readable text. “Use more” / “overused” need a 10-point difference and at least 3 niche outliers.</p></div>
+      <div class="card" style="margin-top:14px"><h3>Format signals</h3><p class="sub">Outlier rate: share of niche reels with each trait that reach the chosen multiple, vs reels without it (every watched reel in the period at least 3 days old)</p>
+        <div class="legend"><span><i style="background:var(--series-grid)"></i>Has the trait</span><span><i style="background:var(--neutral-bar)"></i>Doesn’t</span></div><div id="ix-fmt"></div></div>
+      <div class="card" style="margin-top:14px"><h3>Watchlist</h3><p class="sub">Follower growth (needs two scrapes a week apart) and outlier rate · grow-alike Peers are the ones to study</p>
+        <div style="max-height:420px;overflow-y:auto"><table class="ix-tab" id="ix-acc"></table></div>
+        <div class="ix-add"><input id="ix-h" placeholder="@handle" size="16" aria-label="Handle to add"><select id="ix-t" aria-label="Tier"><option>Peer</option><option>Format</option><option>Leader</option><option>Benchmark</option></select>
+          <input id="ix-m" placeholder="Market" size="5" aria-label="Market"><input id="ix-w" placeholder="Why it's in our niche" size="26" aria-label="Why"><button class="btn" id="ix-addbtn">Add</button><span class="meta" id="ix-addmsg"></span></div></div>
+    </div>
+  </div>
+  <div class="tablewrap" style="margin-top:14px;padding:12px 16px;font-size:13px;color:var(--text-secondary)">
+    <b>Method.</b> Outlier score = a reel’s plays ÷ its account’s median plays over its last 30 non-pinned reels that are at least 3 days old; flagged at the chosen multiple.
+    Spoken hooks are the first 6 seconds transcribed on this Mac (whisper), on-screen hooks are read from the frame at 1 second (tesseract); videos are deleted after, one small frame is kept.
+    Not pulled: other niches, follower lists, commenters, other accounts’ saves or watch time (not public). Our own true watch time and saves stay in the sections above.
+  </div>
+
+  <footer>Actions: <b>Promote + boost</b> = 5,000+ views and 15 s+ watch after 48 h · <b>Retire hook</b> = under 1,000 views or under 10 s · <b>Fix caption</b> = caption missing on Instagram. Data: Instagram Graph API via publisher.py, refreshed daily at 7 am and by the button.</footer>
+</main>
+<script>
+const STATIC = document.documentElement.dataset.static === '1';  // read-only web snapshot written by `publisher.py snapshot`
+const API = p => STATIC ? ({ '/api/data': 'data.json', '/api/calendar': 'calendar.json', '/api/intel': 'intel.json' }[p] || p) : p;
+const FRAME = code => STATIC ? `frames/${encodeURIComponent(code)}.jpg` : `/api/intel/frame/${encodeURIComponent(code)}.jpg`;
+const TZ = 'Australia/Sydney';
+const T = { grid: 5000, trial: 6000, watch: 15, saves: 20, shares: 8, buyer: 25, followers: 20000, posts: 42 };
+const MILESTONES = [['2026-11-29', 333], ['2026-12-06', 1500], ['2026-12-13', 2500], ['2026-12-20', 3500], ['2026-12-27', 5000]];
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fmt = (v, d = 0) => v == null ? '—' : Number(v).toLocaleString('en-AU', { maximumFractionDigits: d, minimumFractionDigits: d });
+const dt = s => new Date(s);
+const dShort = ms => new Intl.DateTimeFormat('en-AU', { timeZone: TZ, day: 'numeric', month: 'short' }).format(new Date(ms));
+const dLong = s => new Intl.DateTimeFormat('en-AU', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(dt(s));
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let D = null, charts = {}, sortK = 'published_utc', sortDir = -1;
+
+Chart.defaults.color = css('--text-secondary');
+Chart.defaults.borderColor = css('--grid');
+Chart.defaults.font.family = 'Montserrat, Arial, sans-serif';
+Chart.defaults.font.size = 12;
+Chart.defaults.plugins.legend.display = false;
+Chart.defaults.plugins.tooltip.backgroundColor = '#0b0b0a';
+Chart.defaults.plugins.tooltip.borderColor = css('--grid');
+Chart.defaults.plugins.tooltip.borderWidth = 1;
+Chart.defaults.plugins.tooltip.padding = 10;
+Chart.defaults.maintainAspectRatio = false;
+
+function tile(el, o) {
+  const pct = o.target && o.value != null ? Math.min(100, o.value / o.target * 100) : null;
+  const met = o.lowerIsBetter ? (o.value != null && o.value <= o.target) : (pct != null && pct >= 100);
+  const st = o.value == null ? ['warn', '…', 'Not enough data yet'] : met ? ['good', '✓', 'At target'] :
+    (pct != null && pct >= 60) || (o.lowerIsBetter && o.value <= o.target * 2) ? ['warn', '▲', 'Below target'] : ['bad', '▼', 'Well below target'];
+  let delta = '';
+  if (o.prev != null && o.value != null) {
+    const d = o.value - o.prev; delta = `<span class="delta">${d >= 0 ? '+' : '−'}${fmt(Math.abs(d), o.dp || 0)}${o.unit || ''} vs 7 days ago</span>`;
+  }
+  el.insertAdjacentHTML('beforeend', `<div class="tile" style="border-top-color:${st[0] === 'good' ? css('--good') : st[0] === 'bad' ? css('--critical') : css('--warning')}">
+    <div class="lab">${o.label}</div>
+    <div class="val">${fmt(o.value, o.dp || 0)}${o.unit ? `<small>${o.unit}</small>` : ''}</div>
+    <div class="tgt">${o.targetText}</div>
+    ${pct != null && !o.lowerIsBetter ? `<div class="bar"><i style="width:${pct}%"></i></div>` : '<div style="height:12px"></div>'}
+    <span class="status ${st[0]}" title="${st[2]}">${st[1]} ${st[2]}</span>${delta}
+    ${o.foot ? `<div class="tgt" style="margin-top:6px">${o.foot}</div>` : ''}</div>`);
+}
+
+function renderTiles() {
+  const k = D.kpi, p = D.kpi_week_ago || {}, aud = D.audience || {};
+  const f = D.followers, fl = f.length ? f[f.length - 1].followers : null;
+  const fPrev = (() => { const cut = dt(D.generated) - 6 * 864e5; const o = [...f].reverse().find(x => dt(x.ts) <= cut); return o ? o.followers : null; })();
+  const hist = D.audience_history, bPrev = (() => { const cut = dt(D.generated) - 6 * 864e5; const o = [...hist].reverse().find(x => dt(x.ts) <= cut); return o || {}; })();
+  ['t-reach', 't-quality', 't-audience'].forEach(id => document.getElementById(id).innerHTML = '');
+  const R = document.getElementById('t-reach'), Q = document.getElementById('t-quality'), A = document.getElementById('t-audience');
+  tile(R, { label: 'Grid median views', value: k.grid_median_views, target: T.grid, targetText: `Target ${fmt(T.grid)} · ${k.window_grid} reels in window`, prev: p.grid_median_views });
+  tile(R, { label: 'Trial median views', value: k.trial_median_views, target: T.trial, targetText: `Target ${fmt(T.trial)} · ${k.window_trial} reels in window`, prev: p.trial_median_views });
+  tile(R, { label: 'Followers', value: fl, target: T.followers, targetText: `Target ${fmt(T.followers)} by 29 Dec (base case 8–10K)`, prev: fPrev });
+  tile(R, { label: 'Reels posted, last 7 days', value: k.posts_7d, target: T.posts, targetText: 'Target 42 (6 a day)' });
+  tile(Q, { label: 'Median average watch time', value: k.median_watch_s, target: T.watch, unit: ' s', dp: 1, targetText: 'Target 15 s · break-out line 12 s', prev: p.median_watch_s });
+  tile(Q, { label: 'Saves per 1,000 reached', value: k.saves_per_k, target: T.saves, dp: 1, targetText: 'Target 20 · outlier hit 20.4', prev: p.saves_per_k });
+  tile(Q, { label: 'Shares per 1,000 reached', value: k.shares_per_k, target: T.shares, dp: 1, targetText: 'Target 8', prev: p.shares_per_k });
+  tile(Q, { label: 'Comments per 1,000 reached', value: k.comments_per_k, target: 2, dp: 2, targetText: 'Target 2 · DM-keyword CTAs drive this', prev: p.comments_per_k });
+  tile(A, { label: 'Engaged viewers in buyer markets', value: aud.engaged_buyer_pct, target: T.buyer, unit: '%', dp: 1, targetText: 'AU, US, UK, CA · target 25%', prev: bPrev.engaged_buyer_pct });
+  tile(A, { label: 'Followers in buyer markets', value: aud.followers_buyer_pct, target: T.buyer, unit: '%', dp: 1, targetText: 'AU, US, UK, CA · target 25%', prev: bPrev.followers_buyer_pct });
+  tile(A, { label: 'Captions missing, last 7 days', value: k.missing_captions_7d, target: 0, lowerIsBetter: true, targetText: 'Target 0 · Instagram has dropped captions before' });
+}
+
+function mk(id, cfg) { charts[id]?.destroy(); charts[id] = new Chart(document.getElementById(id), cfg); }
+const dashed = (data, label) => ({ type: 'line', label, data, borderColor: css('--text-muted'), borderDash: [6, 5], borderWidth: 2, pointRadius: 0, pointHitRadius: 0, fill: false });
+const ringDot = c => ({ backgroundColor: c, borderColor: css('--surface-1'), borderWidth: 2, pointRadius: 5, pointHoverRadius: 8, pointHitRadius: 10 });
+const tipReel = ctx => { const r = ctx.raw.r; return r ? [r.hook ? (r.hook.length > 60 ? r.hook.slice(0, 59) + '…' : r.hook) : r.filename || 'Reel',
+  `${r.kind === 'trial' ? 'Trial' : 'Grid'} · ${dLong(r.published_utc)}`, `${fmt(r.views)} views · ${r.watch_s ?? '—'} s avg watch`] : ctx.dataset.label; };
+
+function renderCharts() {
+  const reels = D.reels.filter(r => r.views != null);
+  const pts = (kind, x) => reels.filter(r => r.kind === kind).map(r => ({ x: x(r), y: Math.max(1, r.views), r }));
+  const xs = reels.map(r => +dt(r.published_utc)); const xmin = Math.min(...xs) - 864e5, xmax = Math.max(...xs) + 864e5;
+  const logY = { type: 'logarithmic', min: 50, title: { display: true, text: 'Views (log scale)' }, grid: { color: css('--grid') },
+    ticks: { callback: v => [100, 1000, 5000, 10000, 100000].includes(v) ? fmt(v) : '' } };
+  mk('c-views', { type: 'scatter', data: { datasets: [
+      { label: 'Grid', data: pts('grid', r => +dt(r.published_utc)), ...ringDot(css('--series-grid')) },
+      { label: 'Trial', data: pts('trial', r => +dt(r.published_utc)), ...ringDot(css('--series-trial')) },
+      dashed([{ x: xmin, y: T.grid }, { x: xmax, y: T.grid }], '5,000 target')] },
+    options: { scales: { x: { type: 'linear', min: xmin, max: xmax, grid: { display: false }, ticks: { callback: v => dShort(v), maxTicksLimit: 8 } }, y: logY },
+      plugins: { tooltip: { callbacks: { label: tipReel } } } } });
+  mk('c-watch', { type: 'scatter', data: { datasets: [
+      { label: 'Grid', data: pts('grid', r => r.watch_s).filter(p => p.x != null && p.x < 60), ...ringDot(css('--series-grid')) },
+      { label: 'Trial', data: pts('trial', r => r.watch_s).filter(p => p.x != null && p.x < 60), ...ringDot(css('--series-trial')) },
+      dashed([{ x: 12, y: 50 }, { x: 12, y: 300000 }], '12 s break-out'), dashed([{ x: 15, y: 50 }, { x: 15, y: 300000 }], '15 s target')] },
+    options: { scales: { x: { type: 'linear', min: 0, title: { display: true, text: 'Average watch time (seconds)' }, grid: { display: false } }, y: { ...logY, max: 300000 } },
+      plugins: { tooltip: { callbacks: { label: tipReel } } } } });
+
+  const h = D.history.filter(x => x.grid_median_views != null || x.trial_median_views != null);
+  const floorEl = document.getElementById('c-floor');
+  if (h.length < 2) floorEl.parentElement.innerHTML = `<div class="empty">One point so far (grid ${fmt(h[0]?.grid_median_views)}, trial ${fmt(h[0]?.trial_median_views)}).<br>A new point is added each day at 7 am or when you press Refresh.</div>`;
+  else mk('c-floor', { type: 'line', data: { datasets: [
+      { label: 'Grid median', data: h.map(x => ({ x: +dt(x.ts), y: x.grid_median_views })), borderColor: css('--series-grid'), backgroundColor: css('--series-grid'), borderWidth: 2, pointRadius: 3, tension: 0 },
+      { label: 'Trial median', data: h.map(x => ({ x: +dt(x.ts), y: x.trial_median_views })), borderColor: css('--series-trial'), backgroundColor: css('--series-trial'), borderWidth: 2, pointRadius: 3, tension: 0 },
+      { ...dashed(MILESTONES.map(([d, v]) => ({ x: +new Date(d + 'T00:00:00+11:00'), y: v })), 'Milestone'), stepped: 'before' }] },
+    options: { interaction: { mode: 'index', intersect: false }, scales: { x: { type: 'linear', grid: { display: false }, ticks: { callback: v => dShort(v), maxTicksLimit: 8 } },
+      y: { beginAtZero: true, grid: { color: css('--grid') }, ticks: { callback: v => fmt(v) } } } } });
+
+  const f = D.followers;
+  const fEl = document.getElementById('c-followers');
+  if (!f.length) fEl.parentElement.innerHTML = '<div class="empty">No follower snapshots yet. Press Refresh.</div>';
+  else {
+    const start = f[0], endMs = +new Date('2026-12-29T23:59:00+11:00');
+    mk('c-followers', { type: 'line', data: { datasets: [
+        { label: 'Followers', data: f.map(x => ({ x: +dt(x.ts), y: x.followers })), borderColor: css('--text-primary'), backgroundColor: css('--text-primary'), borderWidth: 2, pointRadius: 3 },
+        dashed([{ x: +dt(start.ts), y: start.followers }, { x: endMs, y: T.followers }], 'Path to 20,000')] },
+      options: { interaction: { mode: 'nearest', intersect: false }, scales: { x: { type: 'linear', min: +dt(start.ts) - 864e5, max: endMs, grid: { display: false }, ticks: { callback: v => dShort(v), maxTicksLimit: 8 } },
+        y: { beginAtZero: true, grid: { color: css('--grid') }, ticks: { callback: v => fmt(v) } } } } });
+  }
+
+  const a = D.audience, gEl = document.getElementById('c-geo');
+  if (!a || !a.engaged?.length) gEl.parentElement.innerHTML = '<div class="empty">No audience data yet. Press Refresh.</div>';
+  else {
+    const tot = a.engaged.reduce((s, x) => s + x[1], 0), top = a.engaged.slice(0, 12);
+    const names = new Intl.DisplayNames(['en'], { type: 'region' });
+    const buyer = c => ['AU', 'US', 'GB', 'CA'].includes(c);
+    mk('c-geo', { type: 'bar', data: { labels: top.map(([c]) => names.of(c) + (buyer(c) ? ' (buyer)' : '')),
+        datasets: [{ label: 'Share of engaged viewers', data: top.map(([, n]) => +(n / tot * 100).toFixed(1)),
+          backgroundColor: top.map(([c]) => buyer(c) ? css('--series-buyer') : css('--neutral-bar')), borderRadius: { topRight: 4, bottomRight: 4 }, borderSkipped: 'start', barPercentage: .8 }] },
+      options: { indexAxis: 'y', scales: { x: { grid: { color: css('--grid') }, ticks: { callback: v => v + '%' } }, y: { grid: { display: false } } },
+        plugins: { tooltip: { callbacks: { label: c => `${c.raw}% of engaged viewers` } } } } });
+  }
+  const bh = D.audience_history, bEl = document.getElementById('c-buyer');
+  if (bh.length < 2) bEl.parentElement.innerHTML = `<div class="empty">One point so far (engaged ${fmt(bh[0]?.engaged_buyer_pct, 1)}%, followers ${fmt(bh[0]?.followers_buyer_pct, 1)}%).<br>The trend builds daily.</div>`;
+  else mk('c-buyer', { type: 'line', data: { datasets: [
+      { label: 'Engaged viewers', data: bh.map(x => ({ x: +dt(x.ts), y: x.engaged_buyer_pct })), borderColor: css('--series-buyer'), backgroundColor: css('--series-buyer'), borderWidth: 2, pointRadius: 3 },
+      { label: 'Followers', data: bh.map(x => ({ x: +dt(x.ts), y: x.followers_buyer_pct })), borderColor: css('--text-secondary'), backgroundColor: css('--text-secondary'), borderWidth: 2, pointRadius: 3 },
+      dashed([{ x: +dt(bh[0].ts), y: 25 }, { x: +dt(bh[bh.length - 1].ts), y: 25 }], '25% target')] },
+    options: { interaction: { mode: 'index', intersect: false }, scales: { x: { type: 'linear', grid: { display: false }, ticks: { callback: v => dShort(v), maxTicksLimit: 8 } },
+      y: { min: 0, max: 40, grid: { color: css('--grid') }, ticks: { callback: v => v + '%' } } } } });
+}
+
+function renderTable() {
+  const kind = document.getElementById('f-kind').value, days = +document.getElementById('f-days').value,
+    act = document.getElementById('f-act').value, q = document.getElementById('f-q').value.toLowerCase();
+  const cut = dt(D.generated) - days * 864e5;
+  let rows = D.reels.map(r => ({ ...r, spk: r.reach ? (r.saved || 0) / r.reach * 1000 : null, shk: r.reach ? (r.shares || 0) / r.reach * 1000 : null }))
+    .filter(r => (!kind || r.kind === kind) && dt(r.published_utc) >= cut && (!act || r.action === act) && (!q || (r.hook || r.filename || '').toLowerCase().includes(q)));
+  rows.sort((a, b) => { const x = a[sortK], y = b[sortK]; return (x == null) - (y == null) || (x > y ? 1 : x < y ? -1 : 0) * sortDir; });
+  const cls = { 'Promote + boost': 'promote', 'Retire hook': 'retire', 'Fix caption': 'fix', 'Too early': 'wait', 'No data': 'wait' };
+  document.querySelector('#reels tbody').innerHTML = rows.map(r => `<tr>
+    <td style="white-space:nowrap">${esc(dLong(r.published_utc))}</td>
+    <td><span class="pill ${r.kind}">${r.kind === 'trial' ? 'Trial' : 'Grid'}</span></td>
+    <td class="hook">${r.permalink ? `<a href="${esc(r.permalink)}" target="_blank" rel="noopener" title="${esc(r.hook)}">${esc(r.hook || r.filename || '(no caption)')}</a>` : esc(r.hook || r.filename)}</td>
+    <td class="num">${fmt(r.views)}</td><td class="num">${fmt(r.reach)}</td><td class="num">${r.watch_s == null ? '—' : fmt(r.watch_s, 1) + ' s'}</td>
+    <td class="num">${fmt(r.spk, 1)}</td><td class="num">${fmt(r.shk, 1)}</td><td class="num">${fmt(r.comments)}</td>
+    <td class="act ${cls[r.action] || ''}">${esc(r.action)}${r.action === 'Too early' ? ` <span class="meta">(${r.age_h} h)</span>` : ''}</td></tr>`).join('');
+  document.getElementById('f-count').textContent = `${rows.length} reels`;
+  document.querySelectorAll('#reels th').forEach(th => th.textContent = th.textContent.replace(/ [▲▼]$/, '') + (th.dataset.k === sortK ? (sortDir > 0 ? ' ▲' : ' ▼') : ''));
+}
+
+function renderNotes() {
+  const n = [];
+  if (!D.insights_ok) n.push(['err', 'The latest snapshot has no views or reach: the Instagram token is missing the insights permission. Run <code>publisher.py auth instagram</code> with a token that includes instagram_manage_insights.']);
+  const age = (Date.now() - dt(D.generated)) / 36e5;
+  if (age > 30) n.push(['', `Data is ${Math.round(age)} hours old. Press Refresh, or check the daily 7 am job.`]);
+  document.getElementById('notes').innerHTML = n.map(([c, t]) => `<div class="note ${c}">${t}</div>`).join('');
+}
+
+/* ---------- calendar + shared bodies ---------- */
+let C = null;
+const CS = { view: 'month', anchor: null, sel: null, focus: '', gap: 72, open: null };
+try { const g = +localStorage.getItem('minGapH'); if (g) CS.gap = g; } catch (e) {}
+const H = 36e5;
+const sydParts = d => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  .formatToParts(d).filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
+const dayKey = d => { const p = sydParts(d); return `${p.year}-${p.month}-${p.day}`; };
+const keyAdd = (k, n) => new Date(Date.parse(k + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const keyDow = k => (new Date(k + 'T12:00:00Z').getUTCDay() + 6) % 7; // Monday = 0
+const tShort = d => new Intl.DateTimeFormat('en-AU', { timeZone: TZ, hour: 'numeric', minute: '2-digit', hour12: true }).format(d).replace(/\s/g, '').replace(':00', '').toLowerCase();
+const dDay = d => new Intl.DateTimeFormat('en-AU', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' }).format(d);
+const kfmt = n => n == null ? '—' : n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'K' : String(n);
+const CODE = { gmb: 'G', dash: 'D', soowei: 'S', parable: 'P' };
+const badge = it => !it.body ? '' : it.body.startsWith('body-') ? `${it.body.slice(5, 9).toUpperCase()}·${it.n}/${it.of}` : `${CODE[it.body.split('-')[0]] || it.body.slice(0, 2).toUpperCase()}${it.body.split('-')[1] || ''}·${it.n}/${it.of}`;
+const sev = it => it.gap_h == null ? '' : it.gap_h < 24 ? 'red' : it.gap_h < CS.gap ? 'amb' : '';
+const upcoming = it => it.status !== 'published' && dt(it.at) > new Date();
+const state = it => it.status === 'published' ? 'published' : ['requires_intervention', 'failed'].includes(it.status) ? 'attention' : dt(it.at) < new Date() ? 'missed' : 'scheduled';
+const STATE = { published: ['pub', '✓ Published'], scheduled: ['sch', '◷ Scheduled'], attention: ['err', '⚠ Needs attention'], missed: ['err', '⚠ Not published'] };
+const gapText = h => h < 48 ? `${Math.round(h)} h` : `${(h / 24).toFixed(h < 240 ? 1 : 0)} d`;
+
+function visible(it) {
+  const k = document.getElementById('c-kind').value, s = document.getElementById('c-status').value, b = document.getElementById('c-body').value;
+  const stt = state(it);
+  return (!k || it.kind === k) && (!b || it.body === b) && (!s || (s === 'clash' ? !!sev(it) : s === 'attention' ? ['attention', 'missed'].includes(stt) : stt === s));
+}
+
+function chip(it) {
+  const s = sev(it), stt = state(it);
+  const right = stt === 'published' ? (it.views != null ? `<span class="v ${it.views >= 2000 ? 'hot' : ''}">${kfmt(it.views)}</span>` : '<span class="ic">–</span>')
+    : stt === 'scheduled' ? '<span class="ic" aria-label="scheduled">◷</span>' : '<span class="w red" aria-label="needs attention">!</span>';
+  const cls = [it.kind, stt === 'scheduled' ? 'sched' : '', ['attention', 'missed'].includes(stt) ? 'err' : '', s ? 'c-' + s : '', CS.focus && it.body === CS.focus ? 'on' : ''].join(' ');
+  const tip = `${it.hook || it.file || ''}\n${it.kind === 'trial' ? 'Trial' : 'Grid'} · ${STATE[stt][1]}${it.body ? ` · ${it.body_label} variant ${it.n} of ${it.of}` : ''}${s ? ` · ${gapText(it.gap_h)} after a sibling` : ''}`;
+  return `<div class="chip ${cls}" title="${esc(tip)}"><span class="t">${tShort(dt(it.at))}</span>${s ? `<span class="w ${s}">⚠</span>` : ''}${it.body ? `<span class="bd" data-body="${esc(it.body)}">${badge(it)}</span>` : ''}<span class="h">${esc(it.hook || it.file || '(no caption)')}</span>${right}</div>`;
+}
+
+function renderCal() {
+  if (!C) return;
+  const todayK = dayKey(new Date());
+  CS.anchor = CS.anchor || todayK; CS.sel = CS.sel || todayK;
+  const byDay = {};
+  for (const it of C.items) if (visible(it)) (byDay[dayKey(dt(it.at))] = byDay[dayKey(dt(it.at))] || []).push(it);
+  let start, days, monthPrefix = CS.anchor.slice(0, 7);
+  if (CS.view === 'month') {
+    const first = monthPrefix + '-01'; start = keyAdd(first, -keyDow(first));
+    const next = keyAdd(first, 32).slice(0, 7) + '-01', last = keyAdd(next, -1);
+    days = Math.ceil((keyDow(first) + +last.slice(8)) / 7) * 7;
+    document.getElementById('c-title').textContent = new Intl.DateTimeFormat('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(first + 'T12:00:00Z'));
+  } else {
+    start = keyAdd(CS.anchor, -keyDow(CS.anchor)); days = 7;
+    document.getElementById('c-title').textContent = 'Week of ' + new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(start + 'T12:00:00Z'));
+  }
+  const limit = CS.view === 'month' ? 5 : 99;
+  let html = '';
+  for (let i = 0; i < days; i++) {
+    const k = keyAdd(start, i), ps = (byDay[k] || []).sort((a, b) => dt(a.at) - dt(b.at));
+    const red = ps.filter(p => sev(p) === 'red').length;
+    html += `<div class="day ${CS.view === 'week' ? 'week' : ''} ${CS.view === 'month' && k.slice(0, 7) !== monthPrefix ? 'out' : ''} ${k === todayK ? 'today' : ''} ${k === CS.sel ? 'sel' : ''}" data-k="${k}">
+      <div class="dh"><span class="dn">${+k.slice(8)}</span><span class="cnt">${ps.length ? ps.length + (ps.length === 1 ? ' post' : ' posts') : ''}${red ? ` · <span class="w red">⚠${red}</span>` : ''}</span></div>
+      ${ps.slice(0, limit).map(chip).join('')}${ps.length > limit ? `<div class="more">+${ps.length - limit} more</div>` : ''}</div>`;
+  }
+  document.getElementById('weeks').innerHTML = html;
+  document.getElementById('cal').classList.toggle('focus', !!CS.focus);
+  const fb = document.getElementById('c-focus');
+  if (CS.focus) {
+    const g = C.items.filter(i => i.body === CS.focus), clashes = g.filter(i => sev(i)).length;
+    fb.innerHTML = `<div class="focusbar">Following body <b>${esc(g[0]?.body_label || CS.focus)}</b> · ${g.length} variants, ${g.filter(i => i.status === 'published').length} published
+      ${clashes ? `<span class="w red">⚠ ${clashes} too close to a sibling</span>` : ''}<button id="c-unfocus">✕ clear</button></div>`;
+    document.getElementById('c-unfocus').onclick = () => { CS.focus = ''; document.getElementById('c-body').value = ''; renderCal(); };
+  } else fb.innerHTML = '';
+  renderPanel(byDay[CS.sel] || []);
+}
+
+function bodyOptions(it) {
+  const opts = C.bodies.map(b => `<option value="${esc(b.body)}" ${b.body === it.body ? 'selected' : ''}>${esc(b.label)}</option>`).join('');
+  return `<select data-link="${esc(it.id)}" aria-label="Body this post belongs to"><option value="__none" ${!it.body ? 'selected' : ''}>No shared body</option>${opts}<option value="__new">New body…</option></select>`;
+}
+
+function renderPanel(ps) {
+  ps = ps.sort((a, b) => dt(a.at) - dt(b.at));
+  const d = new Date(CS.sel + 'T12:00:00Z');
+  const v = ps.filter(p => p.views != null).map(p => p.views).sort((a, b) => a - b);
+  const med = v.length ? (v.length % 2 ? v[v.length >> 1] : Math.round((v[v.length / 2 - 1] + v[v.length / 2]) / 2)) : null;
+  const clashes = ps.filter(p => sev(p)).length;
+  document.getElementById('c-panel').innerHTML = `<h3>${new Intl.DateTimeFormat('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(d)}</h3>
+    <div class="sub">${CS.sel === dayKey(new Date()) ? 'Today · ' : ''}${ps.length} posts · ${ps.filter(p => p.kind === 'grid').length} grid, ${ps.filter(p => p.kind === 'trial').length} trial</div>
+    <div class="stats"><div><b>${kfmt(v.reduce((a, b) => a + b, 0) || null)}</b><span>Total views</span></div><div><b>${kfmt(med)}</b><span>Median views</span></div>
+      <div><b style="${clashes ? 'color:var(--critical)' : ''}">${clashes ? '⚠ ' + clashes : '0'}</b><span>Too close to a sibling</span></div></div>
+    ${ps.length ? '' : '<div class="meta">Nothing posted or scheduled on this day.</div>'}
+    ${ps.map(p => { const stt = state(p), s = sev(p);
+      return `<div class="item"><div class="tm">${tShort(dt(p.at))}</div><div>
+        <div class="hk">${esc(p.hook || p.file || '(no caption)')}</div>
+        <div class="mt"><span class="pill ${p.kind}">${p.kind === 'grid' ? 'Grid' : 'Trial'}</span><span class="st ${STATE[stt][0]}">${STATE[stt][1]}</span>
+          ${p.views != null ? `<span>${fmt(p.views)} views${p.watch_s != null ? ' · ' + fmt(p.watch_s, 1) + ' s watch' : ''}</span>` : ''}
+          ${p.permalink ? `<a href="${esc(p.permalink)}" target="_blank" rel="noopener">Open ↗</a>` : ''}</div>
+        <div class="mt"><span style="color:var(--text-muted)">${esc(p.batch_name || '')}${p.file ? ' · ' + esc(p.file) : ''}</span></div>
+        <div class="mt">${p.body ? `<span class="bd" data-body="${esc(p.body)}">${badge(p)}</span>` : ''}${bodyOptions(p)}</div>
+        ${s ? `<div class="warnline w ${s}">⚠ ${gapText(p.gap_h)} after ${esc(p.prev_file || 'its sibling')}${p.same_hook ? ' · same hook again' : ''} · earliest safe ${dDay(new Date(dt(p.prev_at).getTime() + CS.gap * H))}</div>`
+          : p.body ? `<div class="warnline" style="color:var(--text-muted)">${p.n === 1 ? 'First variant of this body' : gapText(p.gap_h) + ' after the previous variant'}</div>` : ''}
+        ${p.error ? `<div class="warnline w red">${esc(p.error.slice(0, 160))}</div>` : ''}
+      </div></div>`; }).join('')}`;
+}
+
+function renderBodies() {
+  const s = C.stats, ups = C.items.filter(i => upcoming(i) && sev(i));
+  const red = ups.filter(i => sev(i) === 'red').length, same = C.items.filter(i => upcoming(i) && i.same_hook).length;
+  const el = document.getElementById('t-bodies'); el.innerHTML = '';
+  const drop = s.first_median && s.rep24_median != null ? Math.round((1 - s.rep24_median / s.first_median) * 100) : null;
+  el.insertAdjacentHTML('beforeend', `
+    <div class="tile"><div class="lab">First variant of a body · median views at 48 h</div><div class="val">${fmt(s.first_median)}</div><div class="tgt">${s.first_n} bodies · age-matched, so new reels don't skew it</div></div>
+    <div class="tile" style="border-top-color:${drop > 30 ? css('--critical') : css('--grid')}"><div class="lab">Sibling within 24 h · median views at 48 h</div><div class="val">${fmt(s.rep24_median)}${drop != null ? `<small> ${drop > 0 ? '−' : '+'}${Math.abs(drop)}%</small>` : ''}</div>
+      <div class="tgt">${s.rep24_n} reels · 1–3 days: ${s.rep72_n ? fmt(s.rep72_median) + ` (${s.rep72_n})` : '—'} · 3+ days: ${s.repfar_n ? fmt(s.repfar_median) + ` (${s.repfar_n})` : 'never tried yet'}</div></div>
+    <div class="tile" style="border-top-color:${ups.length ? css('--critical') : css('--good')}"><div class="lab">Upcoming clashes</div><div class="val">${ups.length}</div>
+      <div class="tgt">${ups.length ? `<b class="w red">⚠ ${red}</b> under 24 h · <b class="w amb">${ups.length - red}</b> inside the minimum gap` : '<span class="status good">✓ None</span>'}${same ? ` · ${same} repeat a hook` : ''}</div></div>
+    <div class="tile"><div class="lab">Minimum gap between siblings</div><div class="val"><select id="b-gap" aria-label="Minimum gap" style="font:600 28px Oswald,Arial,sans-serif;padding:2px 6px">
+      ${[24, 48, 72, 120, 168].map(h => `<option value="${h}" ${h === CS.gap ? 'selected' : ''}>${h / 24} ${h === 24 ? 'day' : 'days'}</option>`).join('')}</select></div>
+      <div class="tgt">Saved in this browser · amber warnings and “earliest safe” use it</div></div>`);
+  document.getElementById('b-gap').onchange = e => { CS.gap = +e.target.value; try { localStorage.setItem('minGapH', CS.gap); } catch (x) {} renderAllCal(); };
+  document.getElementById('b-method').innerHTML = s.pairs_n ? `<b style="color:var(--text-primary)">Is the drop real?</b> Comparing each trial repeat with its own body's first trial variant (same footage, same age):
+    <b style="color:var(--text-primary)">${s.pairs_worse} of ${s.pairs_n}</b> did worse, median ${Math.round(s.pairs_median_ratio * 100)}% of the first's views (sign test p = ${s.pairs_p}${s.pairs_p < .05 ? ', unlikely to be chance' : ', could still be chance'}).
+    ${s.repfar_n ? '' : 'No sibling has gone out 3+ days after another yet, so the safe gap is still a guess: spacing some out is the test.'}` : 'Not enough age-matched pairs yet to test the drop.';
+  renderLanes();
+  renderClashes(ups);
+}
+
+function renderLanes() {
+  const svg = document.getElementById('lanes'), W = Math.max(520, document.getElementById('lanes-wrap').clientWidth);
+  const groups = {};
+  for (const it of C.items) if (it.body) (groups[it.body] = groups[it.body] || []).push(it);
+  const cutoff = Date.now() - 30 * 864e5;
+  const lanes = Object.entries(groups).filter(([, v]) => v.length > 1 && dt(v[v.length - 1].at) >= cutoff).sort((a, b) => dt(a[1][0].at) - dt(b[1][0].at));
+  if (!lanes.length) { svg.setAttribute('height', 40); svg.innerHTML = `<text x="0" y="24" fill="${css('--text-muted')}" font-size="13">No body has two or more variants in the last 30 days.</text>`; return; }
+  const L = 150, PW = W - L - 18, RH = 27, TOP = 40, gp = CS.gap;
+  const g = h => h <= 24 ? h / 24 * .4 : h <= Math.max(gp, 48) ? .4 + (h - 24) / (Math.max(gp, 48) - 24) * .26 : .66 + Math.min(h - Math.max(gp, 48), 336) / 336 * .34;
+  const X = h => L + g(h) * PW, bottom = TOP + lanes.length * RH;
+  let s = `<rect x="${X(0)}" y="${TOP - 8}" width="${X(24) - X(0)}" height="${bottom - TOP + 8}" fill="rgba(208,59,59,.10)"/>`;
+  if (gp > 24) s += `<rect x="${X(24)}" y="${TOP - 8}" width="${X(gp) - X(24)}" height="${bottom - TOP + 8}" fill="rgba(250,178,25,.07)"/>`;
+  s += `<text x="${(X(0) + X(24)) / 2}" y="${TOP - 14}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#e06a6a">under 24 h</text>`;
+  if (gp > 24) s += `<text x="${(X(24) + X(gp)) / 2}" y="${TOP - 14}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${css('--warning')}">inside ${gp / 24}-day gap</text>`;
+  s += `<text x="${(X(gp) + X(gp + 336)) / 2}" y="${TOP - 14}" text-anchor="middle" font-size="11.5" font-weight="700" fill="${css('--text-muted')}">safe zone</text>`;
+  for (const [h, lab] of [[0, '1st'], [6, '6 h'], [12, '12 h'], [24, '1 d'], [48, '2 d'], [72, '3 d'], [168, '7 d'], [Math.max(gp, 48) + 336, '14 d+']]) {
+    if (h > 48 && h < Math.max(gp, 48) && h !== 72) continue;
+    s += `<line x1="${X(h)}" x2="${X(h)}" y1="${TOP - 8}" y2="${bottom}" stroke="${css('--grid')}"/><text x="${X(h)}" y="${bottom + 14}" text-anchor="middle" font-size="11" fill="${css('--text-muted')}">${lab}</text>`;
+  }
+  lanes.forEach(([b, v], i) => {
+    const y = TOP + i * RH + RH / 2, foc = b === CS.focus, h0 = dt(v[0].at), hx = p => X((dt(p.at) - h0) / H);
+    s += `<g data-body="${esc(b)}" style="cursor:pointer"><rect x="0" y="${y - RH / 2}" width="${W}" height="${RH}" fill="${foc ? '#33322f' : 'transparent'}" rx="4"/>`;
+    s += `<text x="4" y="${y + 4}" font-size="12" font-weight="${foc ? 700 : 600}" fill="${foc ? css('--text-primary') : css('--text-secondary')}">${esc(v[0].body_label)}</text>
+      <text x="${L - 10}" y="${y + 4}" font-size="10.5" fill="${css('--text-muted')}" text-anchor="end">from ${dShort(+h0)}</text>`;
+    v.forEach((p, j) => { if (j) { const sv = sev(p); s += `<line x1="${hx(v[j - 1])}" x2="${hx(p)}" y1="${y}" y2="${y}" stroke="${sv === 'red' ? css('--critical') : sv === 'amb' ? css('--warning') : css('--neutral-bar')}" stroke-width="2.5"/>`; } });
+    let lastX = -99;
+    v.forEach(p => { const c = p.kind === 'grid' ? css('--series-grid') : css('--series-trial'), x = hx(p), pub = p.status === 'published';
+      s += `<circle cx="${x}" cy="${y}" r="${pub ? 5.5 : 5}" fill="${pub ? c : css('--surface-1')}" stroke="${pub ? css('--surface-1') : c}" stroke-width="${pub ? 1.5 : 2}"><title>${esc(`${p.file || p.hook}\n${dDay(dt(p.at))} ${tShort(dt(p.at))} · ${STATE[state(p)][1]}${p.views != null ? ' · ' + fmt(p.views) + ' views' : ''}${p.gap_h != null ? ' · ' + gapText(p.gap_h) + ' after previous' : ''}`)}</title></circle>`;
+      if (p.views != null && x - lastX > 24) { s += `<text x="${x}" y="${y - 8}" font-size="9.5" text-anchor="middle" fill="${p.views >= 2000 ? '#3fc43f' : css('--text-secondary')}" font-weight="700">${kfmt(p.views)}</text>`; lastX = x; } });
+    s += '</g>';
+  });
+  svg.setAttribute('height', bottom + 22); svg.setAttribute('viewBox', `0 0 ${W} ${bottom + 22}`); svg.innerHTML = s;
+  svg.querySelectorAll('g[data-body]').forEach(gEl => gEl.onclick = () => focusBody(gEl.dataset.body, true));
+}
+
+function localInput(ms) { const p = sydParts(new Date(ms)); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; }
+function suggest(it) { // the same time of day, on the first day that clears the minimum gap
+  const safe = localInput(dt(it.prev_at).getTime() + CS.gap * H), cur = sydParts(dt(it.at)); // both Sydney 'YYYY-MM-DDTHH:MM'
+  const k = safe.slice(0, 10), cand = `${k}T${cur.hour}:${cur.minute}`;
+  return cand >= safe ? cand : `${keyAdd(k, 1)}T${cur.hour}:${cur.minute}`;
+}
+
+function renderClashes(ups) {
+  ups = ups.sort((a, b) => dt(a.at) - dt(b.at));
+  const t = document.getElementById('clash');
+  if (!ups.length) { t.innerHTML = '<tr><td class="meta">✓ No scheduled post is inside the minimum gap.</td></tr>'; return; }
+  t.innerHTML = `<tr><th>When</th><th>Reel</th><th>Gap</th><th>Earliest safe</th><th></th></tr>` + ups.map(p => `
+    <tr><td>${dShort(+dt(p.at))} ${tShort(dt(p.at))}</td>
+      <td class="reel"><span class="bd" data-body="${esc(p.body)}">${badge(p)}</span> ${esc((p.file || '').replace(/\.mp4$/, ''))}${p.same_hook ? ' <b class="w red" style="font-size:11px">SAME HOOK</b>' : ''}</td>
+      <td class="w ${sev(p)}">⚠ ${gapText(p.gap_h)}</td><td>${dDay(new Date(dt(p.prev_at).getTime() + CS.gap * H))}</td>
+      <td>${p.source === 'publisher' ? `<button data-rs="${esc(p.id)}">Reschedule</button>` : ''}</td></tr>
+    ${CS.open === p.id ? `<tr><td colspan="5"><div class="rs">Move <b>${esc(p.file)}</b> to
+      <input type="datetime-local" id="rs-when" value="${suggest(p)}" aria-label="New time, Sydney"> Sydney time
+      <label><input type="checkbox" id="rs-swap"> Swap if the slot is taken</label>
+      <button class="save" id="rs-save">Move it</button><button class="btn" id="rs-cancel">Cancel</button><span class="msg" id="rs-msg"></span></div></td></tr>` : ''}`).join('');
+  t.querySelectorAll('[data-rs]').forEach(b => b.onclick = () => { CS.open = CS.open === b.dataset.rs ? null : b.dataset.rs; renderClashes(C.items.filter(i => upcoming(i) && sev(i))); });
+  const save = document.getElementById('rs-save');
+  if (save) {
+    const it = C.items.find(i => i.id === CS.open);
+    document.getElementById('rs-cancel').onclick = () => { CS.open = null; renderClashes(C.items.filter(i => upcoming(i) && sev(i))); };
+    save.onclick = async () => {
+      const when = document.getElementById('rs-when').value.replace('T', ' '), msg = document.getElementById('rs-msg');
+      save.disabled = true; msg.style.color = css('--text-secondary'); msg.textContent = 'Moving…';
+      try {
+        const r = await fetch('/api/reschedule', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ batch: it.batch, seq: it.seq, when, swap: document.getElementById('rs-swap').checked }) });
+        const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+        CS.open = null; await loadCal();
+      } catch (e) { msg.style.color = css('--critical'); msg.textContent = '⚠ ' + e.message; save.disabled = false; }
+    };
+  }
+}
+
+function focusBody(b, scroll) {
+  CS.focus = CS.focus === b ? '' : b; document.getElementById('c-body').value = CS.focus;
+  const first = C.items.find(i => i.body === CS.focus && upcoming(i)) || [...C.items].reverse().find(i => i.body === CS.focus);
+  if (first && CS.focus) { CS.sel = dayKey(dt(first.at)); CS.anchor = CS.sel; }
+  renderAllCal();
+  if (scroll) document.getElementById('cal').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderAllCal() { renderCal(); renderBodies(); }
+
+async function loadCal() {
+  const r = await fetch(API('/api/calendar'));
+  if (!r.ok) throw new Error(r.status === 404 ? 'this dashboard server is an older version: stop it (Ctrl+C) and start it again' : 'HTTP ' + r.status);
+  C = await r.json();
+  const sel = document.getElementById('c-body'), cur = sel.value;
+  sel.innerHTML = '<option value="">Every body</option>' + C.bodies.map(b => `<option value="${esc(b.body)}">${esc(b.label)}</option>`).join('');
+  sel.value = cur; renderAllCal();
+}
+
+document.getElementById('v-month').onclick = () => { CS.view = 'month'; document.getElementById('v-month').classList.add('on'); document.getElementById('v-week').classList.remove('on'); renderCal(); };
+document.getElementById('v-week').onclick = () => { CS.view = 'week'; CS.anchor = CS.sel || CS.anchor; document.getElementById('v-week').classList.add('on'); document.getElementById('v-month').classList.remove('on'); renderCal(); };
+document.getElementById('c-prev').onclick = () => { CS.anchor = CS.view === 'month' ? keyAdd(CS.anchor.slice(0, 7) + '-01', -1).slice(0, 7) + '-01' : keyAdd(CS.anchor, -7); renderCal(); };
+document.getElementById('c-next').onclick = () => { CS.anchor = CS.view === 'month' ? keyAdd(CS.anchor.slice(0, 7) + '-01', 32).slice(0, 7) + '-01' : keyAdd(CS.anchor, 7); renderCal(); };
+document.getElementById('c-today').onclick = () => { CS.anchor = CS.sel = dayKey(new Date()); renderCal(); };
+['c-kind', 'c-status'].forEach(id => document.getElementById(id).onchange = renderCal);
+document.getElementById('c-body').onchange = e => { CS.focus = ''; focusBody(e.target.value, false); };
+document.addEventListener('click', e => {
+  const bd = e.target.closest('.bd[data-body]'); if (bd) { e.stopPropagation(); focusBody(bd.dataset.body, !!e.target.closest('.clash')); return; }
+  const day = e.target.closest('.day[data-k]'); if (day) { CS.sel = day.dataset.k; renderCal(); }
+});
+document.addEventListener('change', async e => {
+  const s = e.target.closest('select[data-link]'); if (!s) return;
+  let body = s.value;
+  if (body === '__new') { body = (prompt('Name the new body (letters, digits, hyphens), e.g. force-success') || '').trim().toLowerCase(); if (!body) { renderCal(); return; } body = 'body-' + body.replace(/[^a-z0-9-]+/g, '-'); }
+  if (body === '__none') body = 'none';
+  const r = await fetch('/api/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item: s.dataset.link, body }) });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); alert('Could not link: ' + (j.error || r.status)); }
+  await loadCal();
+});
+window.addEventListener('resize', () => { if (C) renderLanes(); });
+
+
+// ---------------------------------------------------------------- intelligence
+let IX = null;
+const IS = { sort: 'new', shown: 20 };
+const PATS = ['Conflict scenario', 'Direct call-out', 'Contrarian / secret', 'Bold claim', 'Question to viewer', 'Number / list', 'Stat / research', 'Story opener', 'Skit / cold open', 'Statement', 'No spoken hook'];
+const REAL = p => p !== 'Statement' && p !== 'No spoken hook';
+const ixv = id => document.getElementById(id).value;
+const med = a => { const v = a.filter(x => x != null).sort((p, q) => p - q); if (!v.length) return null; const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+const agoTxt = d => d < 1 ? 'today' : d < 2 ? '1 d ago' : `${Math.round(d)} d ago`;
+const mkt = m => (m || '').replace('?', '');
+function ixNiche() {
+  const days = +ixv('ix-period'), tier = ixv('ix-tier'), mk = ixv('ix-mkt');
+  return IX.reels.filter(r => r.tier !== 'Us' && !r.pinned && r.age_d <= days && (!tier || r.tier === tier) && (!mk || mkt(r.market) === mk));
+}
+function ixOutliers() {
+  const min = +ixv('ix-min'), pat = ixv('ix-pat');
+  return ixNiche().filter(r => r.x != null && r.x >= min && (!pat || r.pattern === pat));
+}
+const ours = () => IX.reels.filter(r => r.tier === 'Us' && !r.pinned && r.age_d <= 90);
+function traits(r) {
+  return { 'Under 20 s': r.dur != null && r.dur < 20, '20–35 s': r.dur != null && r.dur >= 20 && r.dur < 35, '35–60 s': r.dur != null && r.dur >= 35 && r.dur < 60,
+    'Over 60 s': r.dur != null && r.dur >= 60, 'Original audio (no track)': r.orig === 1, 'Comment-keyword CTA': r.cta === 'comment keyword', 'Link-in-bio CTA': r.cta === 'link in bio', 'Collab post': !!r.collab };
+}
+function fmtSignals() {
+  const min = +ixv('ix-min'), base = ixNiche().filter(r => r.x != null && r.age_d >= 3);
+  const rate = a => a.length ? a.filter(r => r.x >= min).length / a.length * 100 : null;
+  return Object.keys(traits({})).map(k => {
+    const yes = base.filter(r => traits(r)[k]), no = base.filter(r => !traits(r)[k]);
+    return { k, y: rate(yes), n: rate(no), ny: yes.length, nn: no.length };
+  }).filter(f => f.ny >= 8 && f.nn >= 8);
+}
+function patTable() {
+  const o = ixOutliers().filter(r => r.pattern), us = ours().filter(r => r.pattern);
+  return PATS.map(p => {
+    const no = o.filter(r => r.pattern === p), nu = us.filter(r => r.pattern === p);
+    const ns = o.length ? no.length / o.length * 100 : 0, os = us.length ? nu.length / us.length * 100 : 0;
+    const gap = no.length >= 3 && ns - os >= 10 ? 'up' : no.length >= 3 && os - ns >= 10 ? 'dn' : 'eq';
+    return { p, n: no.length, ns, x: med(no.map(r => r.x)), on: nu.length, os, om: med(nu.map(r => r.plays)), gap };
+  }).filter(r => r.n || r.on);
+}
+function renderIntel() {
+  if (!IX || IX.empty) return;
+  const out = ixOutliers(), niche = ixNiche(), days = +ixv('ix-period'), min = +ixv('ix-min');
+  const pt = patTable(), fs = fmtSignals();
+  const withHook = out.filter(r => r.processed && !r.err);
+  const fast = withHook.filter(r => r.spoken && r.start != null && r.start < 1).length;
+  const top = [...pt].filter(r => r.n && REAL(r.p)).sort((a, b) => b.n - a.n || (b.x || 0) - (a.x || 0))[0];
+  const best = [...fs].filter(f => f.y != null && f.n).sort((a, b) => b.y / b.n - a.y / a.n)[0];
+  const gap = [...pt].filter(r => r.n >= 3 && REAL(r.p)).sort((a, b) => (b.ns - b.os) - (a.ns - a.os))[0];
+  const T2 = (lab, val, sub, cls = '', col = '') => `<div class="tile" style="${col ? `border-top-color:${col}` : ''}"><div class="lab">${lab}</div><div class="val ${cls}">${val}</div><div class="tgt">${sub}</div></div>`;
+  document.getElementById('ix-tiles').innerHTML =
+    T2(`Niche outliers, last ${days} days`, fmt(out.length), `of ${fmt(niche.length)} watched reels · ${min}× or more their account’s median`, '', css('--brand')) +
+    T2('Strongest hook pattern', top ? esc(top.p) : '—', top ? `${top.n} of ${out.filter(r => r.pattern).length} outliers with a hook · median ${fmt(top.x, 1)}×${top.om != null ? ` · ours: median ${fmt(top.om)} plays` : ''}` : 'needs transcribed outliers', 'word') +
+    T2('Strongest format signal', best ? esc(best.k) : '—', best ? `${Math.round(best.y)}% of these reels are outliers vs ${Math.round(best.n)}% without · ${best.ny} reels${withHook.length ? ` · speaks in 1st second: ${fast} of ${withHook.length} outliers` : ''}` : 'not enough reels yet', 'word') +
+    T2('Our biggest gap', gap && gap.ns - gap.os > 0 ? `${Math.round(gap.ns - gap.os)}<small> pts</small>` : '—', gap && gap.ns - gap.os > 0 ? `${esc(gap.p)}: ${Math.round(gap.ns)}% of niche outliers vs ${Math.round(gap.os)}% of our reels` : 'no pattern with 3+ outliers ahead of ours', '', css('--warning'));
+  // feed
+  const feed = [...out].sort(IS.sort === 'x' ? (a, b) => b.x - a.x : (a, b) => a.age_d - b.age_d);
+  document.getElementById('ix-feedsub').textContent = `${feed.length} reels · spoken hook = first 6 s transcribed on this Mac · on-screen hook read from the frame at 1 s`;
+  document.getElementById('ix-feed').innerHTML = feed.length ? feed.slice(0, IS.shown).map(r => {
+    const hook = r.spoken ? `<div class="ix-q">“${esc(r.spoken)}”</div>` : `<div class="ix-q cap">${r.processed ? (r.err ? 'Hook not read (' + esc(r.err) + ') · caption: ' : 'No speech in the first 6 s · caption: ') : 'Hook not transcribed yet · caption: '}${esc(r.cap) || '—'}</div>`;
+    const chips = [r.pattern && `<span class="ix-chip pat">${esc(r.pattern)}</span>`, `<span class="ix-chip tier">${esc(r.tier)}</span>`,
+      r.spoken && r.start != null && (r.start < 1 ? '<span class="ix-chip">Speaks in 1st sec</span>' : `<span class="ix-chip">${fmt(r.start, 1)} s silent open</span>`),
+      r.dur != null && `<span class="ix-chip">${Math.round(r.dur)} s</span>`, r.orig === 1 && '<span class="ix-chip">Original audio</span>', r.orig === 0 && '<span class="ix-chip">Uses a track</span>',
+      r.cta && `<span class="ix-chip">CTA: ${esc(r.cta)}</span>`, r.collab && '<span class="ix-chip">Collab</span>', r.paid && '<span class="ix-chip">Paid</span>'].filter(Boolean).join('');
+    return `<div class="ix-o"><div class="ix-th" ${r.frame ? `style="background-image:url('${FRAME(r.code)}')"` : ''}>${r.frame ? '' : 'no frame'}</div><div style="min-width:0">
+      <div class="ix-oh"><a class="acct" href="https://www.instagram.com/${encodeURIComponent(r.handle)}/" target="_blank" rel="noopener">@${esc(r.handle)}</a><span class="meta">${agoTxt(r.age_d)}${r.market ? ' · ' + esc(r.market) : ''}</span>
+        <span class="ix-x">${fmt(r.x, 1)}×</span><span class="meta">${fmt(r.plays)} plays</span></div>
+      ${hook}<div class="ix-s"><b>On screen:</b> ${r.processed ? esc(r.screen) || '— none' : '—'}</div><div class="ix-chips">${chips}</div>
+      <div class="ix-acts"><a href="${esc(r.url)}" target="_blank" rel="noopener">Open reel ↗</a></div></div></div>`;
+  }).join('') : `<p class="empty">No reels at ${min}× or more in the last ${days} days with these filters.</p>`;
+  document.getElementById('ix-more').style.display = feed.length > IS.shown ? '' : 'none';
+  // patterns
+  document.getElementById('ix-pats').innerHTML = pt.length ? `<tr><th>Pattern</th><th>Niche outliers</th><th class="num">Multiplier</th><th class="num">Our reels</th><th class="num">Our median</th><th class="num">Gap</th></tr>` + pt.map(r =>
+    `<tr><td style="font-weight:600">${esc(r.p)}</td><td style="white-space:nowrap"><span class="ix-mb" style="width:${Math.round(r.ns * 1.6)}px"></span>${Math.round(r.ns)}% <span class="meta">(${r.n})</span></td><td class="num">${r.x != null ? fmt(r.x, 1) + '×' : '—'}</td>
+     <td class="num">${Math.round(r.os)}% <span class="meta">(${r.on})</span></td><td class="num">${fmt(r.om)}</td><td class="num ix-gap ${r.gap}">${r.gap === 'up' ? '▲ use more' : r.gap === 'dn' ? '▼ overused' : '≈ in line'}</td></tr>`).join('')
+    : '<tr><td class="empty">No transcribed hooks yet: run <code>publisher.py intel process</code>.</td></tr>';
+  // format signals
+  const maxv = Math.max(1, ...fs.map(f => Math.max(f.y || 0, f.n || 0)));  // percentages
+  document.getElementById('ix-fmt').innerHTML = fs.length ? fs.sort((a, b) => (b.y - b.n) - (a.y - a.n)).map(f =>
+    `<div class="ix-fs" title="${f.ny} reels with the trait · ${f.nn} without"><span>${esc(f.k)}</span><span><div class="b" style="width:${f.y / maxv * 100}%;background:var(--series-grid)"></div><div class="b" style="width:${f.n / maxv * 100}%;background:var(--neutral-bar)"></div></span>
+     <span style="text-align:right;font-weight:700">${Math.round(f.y)}%<br><span class="meta" style="font-weight:400">${Math.round(f.n)}%</span></span></div>`).join('') : '<p class="empty">Not enough reels in this period.</p>';
+  // watchlist
+  const cut = Date.now() - 864e5 * 120;
+  document.getElementById('ix-acc').innerHTML = `<tr><th>Account</th><th>Tier</th><th>Market</th><th class="num">Followers</th><th class="num">7-day</th><th class="num">Median plays</th><th class="num">Outlier rate</th><th></th></tr>` +
+    [...IX.accounts].sort((a, b) => (b.tier === 'Us') - (a.tier === 'Us') || TIERO[a.tier] - TIERO[b.tier] || (b.median || 0) - (a.median || 0)).map(a => {
+      const rs = IX.reels.filter(r => r.handle === a.handle && !r.pinned && r.x != null && r.age_d >= 3).slice(0, 30);
+      const n = rs.filter(r => r.x >= +ixv('ix-min')).length;
+      const g = a.growth_7d;
+      return `<tr><td style="font-weight:600"><a href="https://www.instagram.com/${encodeURIComponent(a.handle)}/" target="_blank" rel="noopener" style="color:inherit;text-decoration:none" title="${esc(a.why)}">@${esc(a.handle)}</a></td><td>${esc(a.tier)}</td><td>${esc(a.market)}</td>
+        <td class="num">${kfmt(a.followers)}</td><td class="num" style="${g > 0 ? 'color:var(--good);font-weight:700' : ''}">${g == null ? '—' : (g > 0 ? '+' : '') + fmt(g, 1) + '%'}</td><td class="num">${fmt(a.median)}</td>
+        <td class="num">${rs.length ? `${n} of ${rs.length}` : '—'}</td><td>${a.tier === 'Us' ? '' : `<button class="ix-rm" data-h="${esc(a.handle)}" title="Remove from the watchlist">✕</button>`}</td></tr>`;
+    }).join('');
+}
+const TIERO = { Us: 0, Peer: 1, Format: 2, Leader: 3, Benchmark: 4 };
+async function loadIntel() {
+  const r = await fetch(API('/api/intel'));
+  if (r.status === 404) throw new Error('this dashboard is an older version: stop it (Ctrl+C) and start it again');
+  IX = await r.json();
+  const meta = document.getElementById('ix-meta'), btn = document.getElementById('ix-scrape');
+  if (IX.empty) { meta.textContent = 'No watchlist yet: publisher.py intel watch import <csv>'; btn.disabled = true; return; }
+  meta.textContent = `Watchlist ${IX.accounts.length - (IX.own ? 1 : 0)} accounts + ours · last scraped ${IX.generated ? dLong(IX.generated) : 'never'}`;
+  btn.disabled = !IX.token;
+  btn.title = IX.token ? 'Pull the watchlist’s newest reels via Apify, then transcribe new outlier hooks (a few minutes)' : 'Needs an Apify token: run publisher.py auth apify in your own terminal';
+  const sel = document.getElementById('ix-pat'), cur = sel.value;
+  sel.innerHTML = '<option value="">All hook patterns</option>' + PATS.map(p => `<option${p === cur ? ' selected' : ''}>${esc(p)}</option>`).join('');
+  renderIntel();
+}
+['ix-period', 'ix-min', 'ix-pat', 'ix-tier', 'ix-mkt'].forEach(id => document.getElementById(id).addEventListener('change', () => { IS.shown = 20; renderIntel(); }));
+document.querySelectorAll('[data-s]').forEach(b => b.addEventListener('click', () => {
+  IS.sort = b.dataset.s; document.querySelectorAll('[data-s]').forEach(x => x.classList.toggle('on', x === b)); renderIntel(); }));
+document.getElementById('ix-more').addEventListener('click', () => { IS.shown += 20; renderIntel(); });
+const ixPost = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+  .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return j; });
+document.getElementById('ix-acc').addEventListener('click', async e => {
+  const h = e.target.closest('.ix-rm')?.dataset.h; if (!h || !confirm(`Remove @${h} from the watchlist? Its reels stay stored; you can add it back.`)) return;
+  try { await ixPost('/api/intel/watch', { action: 'remove', handle: h }); await loadIntel(); } catch (err) { alert(err.message); }
+});
+document.getElementById('ix-addbtn').addEventListener('click', async () => {
+  const msg = document.getElementById('ix-addmsg');
+  try { await ixPost('/api/intel/watch', { handle: ixv('ix-h'), tier: ixv('ix-t'), market: ixv('ix-m'), why: ixv('ix-w') });
+    msg.textContent = 'Added: its reels arrive with the next scrape.'; ['ix-h', 'ix-m', 'ix-w'].forEach(i => document.getElementById(i).value = ''); await loadIntel();
+  } catch (err) { msg.textContent = err.message; }
+});
+document.getElementById('ix-scrape').addEventListener('click', async e => {
+  const b = e.target; b.disabled = true; b.textContent = 'Scraping… (a few minutes)';
+  try { const j = await ixPost('/api/intel/scrape'); b.textContent = `Done: ${j.reels} reels, ${j.processed ?? 0} hooks`; await loadIntel(); }
+  catch (err) { alert('Scrape failed: ' + err.message); b.textContent = 'Scrape now'; b.disabled = false; }
+});
+
+async function load() {
+  loadCal().catch(e => document.getElementById('notes').insertAdjacentHTML('beforeend', `<div class="note err">Calendar failed to load: ${esc(e.message)}</div>`));
+  loadIntel().catch(e => document.getElementById('notes').insertAdjacentHTML('beforeend', `<div class="note err">Intelligence panel failed to load: ${esc(e.message)}</div>`));
+  const r = await fetch(API('/api/data')); D = await r.json();
+  if (D.empty) { document.getElementById('updated').textContent = 'No data yet: press Refresh'; return; }
+  document.getElementById('updated').textContent = 'Updated ' + dLong(D.generated);
+  renderNotes(); renderTiles(); renderCharts(); renderTable();
+}
+
+(async () => {
+  if (STATIC) return;
+  const b = document.getElementById('publish');
+  try { const w = await (await fetch('/api/web')).json();
+    b.dataset.repo = w.repo || ''; b.disabled = !w.ready;
+    if (!w.ready) b.title = 'Set up GitHub Pages first: run publisher.py auth github in your own terminal';
+  } catch { b.style.display = 'none'; }
+})();
+document.getElementById('publish').onclick = async () => {
+  const b = document.getElementById('publish');
+  if (!confirm(`Publish what you see now to the public web page (GitHub repo ${b.dataset.repo})?\n\nAnyone with the link can see it: reach numbers, schedule, captions and the Intelligence panel. It stays read-only.`)) return;
+  b.disabled = true; b.textContent = 'Publishing…';
+  try {
+    const r = await fetch('/api/publish', { method: 'POST' }); const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    b.textContent = j.published ? 'Published ✓' : 'Already up to date';
+    const msg = (j.published ? `Published: ${j.uploaded} files changed. The page updates in about a minute.` : 'Nothing changed since the last publish.') + (j.pages_setup ? ' ' + j.pages_setup : '');
+    document.getElementById('notes').insertAdjacentHTML('afterbegin', `<div class="note">${esc(msg)} <a href="${esc(j.url)}" target="_blank" rel="noopener" style="color:var(--brand)">${esc(j.url)}</a></div>`);
+  } catch (e) { alert('Publish failed: ' + e.message); b.textContent = 'Publish to web'; }
+  finally { b.disabled = false; setTimeout(() => { b.textContent = 'Publish to web'; }, 8000); }
+};
+document.getElementById('refresh').onclick = async () => {
+  const b = document.getElementById('refresh'); b.disabled = true; b.textContent = 'Refreshing… (about a minute)';
+  try {
+    const r = await fetch('/api/refresh', { method: 'POST' }); const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    await load();
+  } catch (e) { document.getElementById('notes').insertAdjacentHTML('afterbegin', `<div class="note err">Refresh failed: ${esc(e.message)}</div>`); }
+  b.disabled = false; b.textContent = 'Refresh data';
+};
+['f-kind', 'f-days', 'f-act'].forEach(id => document.getElementById(id).onchange = renderTable);
+document.getElementById('f-q').oninput = renderTable;
+document.querySelectorAll('#reels th').forEach(th => th.onclick = () => { const k = th.dataset.k; sortDir = sortK === k ? -sortDir : -1; sortK = k; renderTable(); });
+load();
+</script>
+</body>
+</html>
