@@ -173,9 +173,16 @@ footer { color: var(--text-muted); font-size: 12px; margin-top: 24px; }
 #ix-scrape { background: var(--brand); color: #14120F; padding: 7px 14px; font-size: 13px; }
 #ix-scrape:disabled { opacity: .5; cursor: not-allowed; }
 @media (max-width: 1200px) { .ix-cols { grid-template-columns: 1fr; } .ix-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* tabs + global formats */
+.tabs { display: inline-flex; gap: 4px; margin-left: 10px; }
+.tabs button { background: none; color: var(--text-secondary); padding: 6px 12px; font-size: 13.5px; font-weight: 700; border-radius: 6px; }
+.tabs button.on { background: var(--surface-2); color: var(--text-primary); box-shadow: inset 0 -2px 0 var(--brand); }
+.gx-cc { font: 600 12px Montserrat, Arial, sans-serif; padding: 1px 7px; border-radius: 4px; background: var(--surface-2); color: var(--text-primary); letter-spacing: .5px; }
+.ix-q .orig { display: block; font-size: 12.5px; font-weight: 400; color: var(--text-muted); margin-top: 3px; }
+.gx-ctr td:first-child { font-weight: 600; white-space: nowrap; }
 /* read-only snapshot: no writes */
 html[data-static="1"] #refresh, html[data-static="1"] #publish, html[data-static="1"] [data-rs], html[data-static="1"] select[data-link], html[data-static="1"] #ix-scrape,
-html[data-static="1"] .ix-add, html[data-static="1"] .ix-rm { display: none !important; }
+html[data-static="1"] .ix-add, html[data-static="1"] .ix-rm, html[data-static="1"] #gx-scrape { display: none !important; }
 @media (max-width: 1100px) { .calwrap, .grid2 { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .dow div { padding: 6px 2px; font-size: 10px; } .day { min-height: 90px; padding: 3px; } .chip .h, .chip .bd { display: none; } }
 @media (max-width: 600px) { .charts { grid-template-columns: 1fr; } main { padding: 16px; } }
@@ -184,14 +191,16 @@ html[data-static="1"] .ix-add, html[data-static="1"] .ix-rm { display: none !imp
 <body>
 <header>
   <h1>@glennwrogers <span>·</span> Growth dashboard</h1>
+  <nav class="tabs" aria-label="Dashboard tabs"><button data-tab="growth" class="on">Growth</button><button data-tab="global">Global formats</button></nav>
   <span class="meta" id="updated">Loading…</span>
   <span class="spacer"></span>
-  <span class="meta">Read-only snapshot · built 2026-12-14 20:02 UTC</span>
+  <span class="meta">Read-only snapshot · built 2026-12-14 23:41 UTC</span>
   <button id="publish" class="btn" title="Push exactly what this dashboard shows to the public web page (read-only)">Publish to web</button>
   <button id="refresh" title="Pull fresh data from Instagram (about a minute)">Refresh data</button>
 </header>
 <main>
   <div id="notes"></div>
+  <div id="tab-growth">
 
   <h2>Reach <small>the 5,000-view floor · reels 2–9 days old, so new posts don’t drag it down</small></h2>
   <div class="tiles" id="t-reach"></div>
@@ -304,10 +313,40 @@ html[data-static="1"] .ix-add, html[data-static="1"] .ix-rm { display: none !imp
   </div>
 
   <footer>Actions: <b>Promote + boost</b> = 5,000+ views and 15 s+ watch after 48 h · <b>Retire hook</b> = under 1,000 views or under 10 s · <b>Fix caption</b> = caption missing on Instagram. Data: Instagram Graph API via publisher.py, refreshed daily at 7 am and by the button.</footer>
+  </div>
+  <div id="tab-global" hidden>
+  <h2>Global formats <small>reels in our niche breaking out in other countries · talking heads like ours first · ideas to adapt for English-speaking audiences</small></h2>
+  <div class="bar">
+    <select id="gx-country" aria-label="Country"><option value="">All countries</option></select>
+    <select id="gx-period" aria-label="Period"><option value="30">Last 30 days</option><option value="90" selected>Last 90 days</option><option value="180">Last 180 days</option></select>
+    <div class="seg" role="group" aria-label="Format"><button data-gf="th" class="on" title="A coach or owner speaking to camera, like ours">Talking heads</button><button data-gf="all">All formats</button></div>
+    <select id="gx-pat" aria-label="Hook pattern"><option value="">All hook patterns</option></select>
+    <span class="spacer"></span><span class="meta" id="gx-meta"></span>
+    <button id="gx-scrape" title="Search each country's niche terms again via Apify, then read the new breakout hooks (several minutes)">Scrape now</button>
+  </div>
+  <div class="ix-tiles" id="gx-tiles"></div>
+  <div class="ix-cols">
+    <div class="card"><h3>Breakout feed</h3><p class="sub" id="gx-feedsub"></p>
+      <div class="seg" style="margin-bottom:6px"><button data-gs="x" class="on">Biggest breakout</button><button data-gs="new">Newest</button></div>
+      <div id="gx-feed"></div><button class="btn" id="gx-more" style="margin-top:10px;display:none">Show more</button></div>
+    <div>
+      <div class="card"><h3>Hook patterns: abroad vs our English niche</h3><p class="sub">Share of breakouts abroad vs share of English niche outliers (3×, last 90 days) · “Untapped” = 10+ points more common abroad, at least 3 breakouts</p><table class="ix-tab" id="gx-pats"></table></div>
+      <div class="card" style="margin-top:14px"><h3>Format traits</h3><p class="sub">Share of breakouts abroad with each trait vs English niche outliers</p>
+        <div class="legend"><span><i style="background:var(--series-grid)"></i>Breakouts abroad</span><span><i style="background:var(--neutral-bar)"></i>English niche outliers</span></div><div id="gx-fmt"></div></div>
+      <div class="card" style="margin-top:14px"><h3>By country</h3><p class="sub">Reels found by each country’s niche search terms in the period · talking-head share = of all breakouts there · top pattern and length follow the format toggle</p><table class="ix-tab gx-ctr" id="gx-ctr"></table></div>
+    </div>
+  </div>
+  <div class="tablewrap" style="margin-top:14px;padding:12px 16px;font-size:13px;color:var(--text-secondary)" id="gx-method">
+    <b>Method.</b> Each country is searched with niche terms in its own language (owners, sales, managing people, leadership): Instagram reel search for South Korea, Brazil, Spain and Singapore, Douyin for China (Instagram is blocked there).
+    A <b>breakout</b> reached far beyond its creator’s audience: on Instagram plays ÷ followers of 3× or more and 30,000+ plays; on Douyin likes ÷ followers of 0.3 or more and 2,000+ likes (Douyin hides play counts). Reels must also mention the niche in the caption or hook. Each breakout is tagged <b>Talking head</b> (like ours: a face filling at least 10% of the frame height in 3 of 4 frames — 1 s, a quarter, half and three quarters through — and speech in the first 6 seconds) or <b>Other format</b> (faceless edits, animation, slideshows, B-roll, wide shots, music-only). The tab opens on talking heads; “All formats” shows the rest. Talking-head share = how much of a country’s niche breakout pool the format takes, i.e. how well it travels there.
+    Spanish and Portuguese searches can surface Latin American creators; the country is the one whose search terms found the reel. Hooks are read on this Mac: the first 6 seconds transcribed in the original language (whisper), on-screen text from the frame at 1 second (Apple Vision), then translated to English and given the same pattern rules as the niche panel.
+  </div>
+  </div>
+
 </main>
 <script>
 const STATIC = document.documentElement.dataset.static === '1';  // read-only web snapshot written by `publisher.py snapshot`
-const API = p => STATIC ? ({ '/api/data': 'data.json', '/api/calendar': 'calendar.json', '/api/intel': 'intel.json' }[p] || p) : p;
+const API = p => STATIC ? ({ '/api/data': 'data.json', '/api/calendar': 'calendar.json', '/api/intel': 'intel.json', '/api/global': 'global.json' }[p] || p) : p;
 const FRAME = code => STATIC ? `frames/${encodeURIComponent(code)}.jpg` : `/api/intel/frame/${encodeURIComponent(code)}.jpg`;
 const TZ = 'Australia/Sydney';
 const T = { grid: 5000, trial: 6000, watch: 15, saves: 20, shares: 8, buyer: 25, followers: 20000, posts: 42 };
@@ -832,6 +871,123 @@ document.getElementById('ix-scrape').addEventListener('click', async e => {
   try { const j = await ixPost('/api/intel/scrape'); b.textContent = `Done: ${j.reels} reels, ${j.processed ?? 0} hooks`; await loadIntel(); }
   catch (err) { alert('Scrape failed: ' + err.message); b.textContent = 'Scrape now'; b.disabled = false; }
 });
+
+
+// ---------------------------------------------------------------- tabs + global formats
+let GX = null, gxLoading = null;
+const GS = { sort: 'x', shown: 20, fmt: 'th' };
+const GPATS = [...PATS.slice(0, -1), 'Untranslated', 'No spoken hook'];
+function showTab(t) {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  document.getElementById('tab-growth').hidden = t !== 'growth';
+  document.getElementById('tab-global').hidden = t !== 'global';
+  if (t === 'global' && !GX) loadGlobal().catch(e => document.getElementById('gx-feed').innerHTML = `<p class="empty">Global formats failed to load: ${esc(e.message)}</p>`);
+  if (location.hash !== (t === 'global' ? '#global' : '')) history.replaceState(null, '', t === 'global' ? '#global' : location.pathname);
+}
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+const gxv = id => document.getElementById(id).value;
+const engNiche = () => IX && !IX.empty ? IX.reels.filter(r => r.tier !== 'Us' && !r.pinned && r.x != null && r.x >= 3 && r.age_d <= 90) : [];
+function gxPool() { const days = +gxv('gx-period'), c = gxv('gx-country'); return GX.reels.filter(r => r.age_d <= days && (!c || r.country === c)); }
+function gxBreak(all) { const pat = gxv('gx-pat'); return gxPool().filter(r => r.breakout && (all || GS.fmt === 'all' || r.talking_head === 1) && (!pat || r.pattern === pat)); }
+const thShare = rs => { const c = rs.filter(r => r.talking_head != null); return c.length ? c.filter(r => r.talking_head === 1).length / c.length * 100 : null; };
+const gxMetric = r => GX.rules[r.platform].metric;
+function gxTraits(r) {
+  return { 'Under 20 s': r.dur != null && r.dur < 20, '20–35 s': r.dur != null && r.dur >= 20 && r.dur < 35, '35–60 s': r.dur != null && r.dur >= 35 && r.dur < 60,
+    'Over 60 s': r.dur != null && r.dur >= 60, 'Speaks in 1st second': !!(r.spoken && r.start != null && r.start < 1), 'On-screen text hook': !!(r.screen || '').trim(),
+    'Original audio (no track)': r.orig === 1, 'Comment-keyword CTA': r.cta === 'comment keyword' };
+}
+function renderGlobal() {
+  if (!GX) return;
+  const pool = gxPool(), out = gxBreak(), en = engNiche(), days = +gxv('gx-period');
+  const hooked = out.filter(r => r.pattern), enH = en.filter(r => r.pattern);
+  const pt = GPATS.map(p => {
+    const a = hooked.filter(r => r.pattern === p).length, e = enH.filter(r => r.pattern === p).length;
+    const as = hooked.length ? a / hooked.length * 100 : 0, es = enH.length ? e / enH.length * 100 : 0;
+    return { p, a, as, e, es, gap: a >= 3 && as - es >= 10 ? 'up' : e >= 3 && es - as >= 10 ? 'dn' : 'eq' };
+  }).filter(r => r.a || r.e);
+  const real = pt.filter(r => REAL(r.p) && r.p !== 'Untranslated');
+  const top = [...real].sort((a, b) => b.a - a.a)[0], untapped = [...real].filter(r => r.a >= 3).sort((a, b) => (b.as - b.es) - (a.as - a.es))[0];
+  const mA = med(out.map(r => r.dur)), mE = med(en.map(r => r.dur));
+  const T2 = (lab, val, sub, cls = '', col = '') => `<div class="tile" style="${col ? `border-top-color:${col}` : ''}"><div class="lab">${lab}</div><div class="val ${cls}">${val}</div><div class="tgt">${sub}</div></div>`;
+  document.getElementById('gx-tiles').innerHTML =
+    T2(`${GS.fmt === 'th' ? 'Talking-head breakouts' : 'Breakouts, all formats'}, last ${days} days`, fmt(out.length), `of ${fmt(pool.length)} niche reels found${GS.fmt === 'th' ? ` · ${fmt(gxBreak(true).filter(r => r.talking_head === 0).length)} more in other formats` : ''}${pool.some(r => r.candidate && r.talking_head == null) ? ` · ${pool.filter(r => r.candidate && r.talking_head == null).length} not checked yet` : ''}`, '', css('--brand')) +
+    (() => { const sh = thShare(gxBreak(true)); return T2('Talking-head share of breakouts', sh != null ? `${Math.round(sh)}<small>%</small>` : '—', sh != null ? 'how much of the niche breakout pool abroad our format takes · by country below' : 'needs checked breakouts'); })() +
+    T2('Strongest hook pattern abroad', top && top.a ? esc(top.p) : '—', top && top.a ? `${top.a} of ${hooked.length} breakouts with a read hook` : 'needs read hooks', 'word') +
+    T2('Untapped in English', untapped && untapped.as - untapped.es > 0 ? esc(untapped.p) : '—', (untapped && untapped.as - untapped.es > 0 ? `${Math.round(untapped.as)}% of breakouts abroad vs ${Math.round(untapped.es)}% of English niche outliers` : 'no pattern 3+ breakouts ahead of the English niche') + (mA != null ? ` · median length ${Math.round(mA)} s abroad vs ${mE != null ? Math.round(mE) + ' s' : '—'} English` : ''), 'word', css('--warning')) +
+    '';
+  const feed = [...out].sort(GS.sort === 'x' ? (a, b) => b.x - a.x : (a, b) => a.age_d - b.age_d);
+  document.getElementById('gx-feedsub').textContent = `${feed.length} breakouts · hook = first 6 s in the original language, with the English translation · on-screen text from the frame at 1 s`;
+  const prof = r => r.platform === 'douyin' ? r.url : `https://www.instagram.com/${encodeURIComponent(r.handle)}/`;
+  document.getElementById('gx-feed').innerHTML = feed.length ? feed.slice(0, GS.shown).map(r => {
+    const m = gxMetric(r), en = r.spoken_en && r.lang !== 'en';
+    const hook = r.spoken ? `<div class="ix-q">“${esc(r.lang === 'en' ? r.spoken : (r.spoken_en || r.spoken))}”${en ? `<span class="orig">${esc(r.spoken)}</span>` : (r.lang !== 'en' && !r.spoken_en ? '<span class="orig">translation pending</span>' : '')}</div>`
+      : `<div class="ix-q cap">${r.processed ? (r.err ? 'Hook not read (' + esc(r.err) + ') · caption: ' : 'No speech in the first 6 s · caption: ') : 'Hook not read yet · caption: '}${esc(r.cap) || '—'}</div>`;
+    const scr = r.screen ? esc(r.screen_en && r.lang !== 'en' ? r.screen_en : r.screen) + (r.screen_en && r.screen_en !== r.screen ? ` <span class="meta">(${esc(r.screen)})</span>` : '') : (r.processed ? '— none' : '—');
+    const chips = [r.talking_head === 1 ? '<span class="ix-chip" style="background:rgba(25,158,112,.18);color:#5fd3a6">Talking head</span>' : r.talking_head === 0 ? '<span class="ix-chip" style="border:1px dashed var(--grid);background:none">Other format</span>' : '',
+      r.pattern && `<span class="ix-chip pat">${esc(r.pattern)}</span>`, `<span class="ix-chip tier">${r.platform === 'douyin' ? 'Douyin' : 'Instagram'}</span>`,
+      r.spoken && r.start != null && (r.start < 1 ? '<span class="ix-chip">Speaks in 1st sec</span>' : `<span class="ix-chip">${fmt(r.start, 1)} s silent open</span>`),
+      r.dur != null && `<span class="ix-chip">${Math.round(r.dur)} s</span>`, r.orig === 1 && '<span class="ix-chip">Original audio</span>', r.orig === 0 && '<span class="ix-chip">Uses a track</span>',
+      r.cta && `<span class="ix-chip">CTA: ${esc(r.cta)}</span>`, r.query && `<span class="ix-chip" title="Search term that found it">“${esc(r.query)}”</span>`].filter(Boolean).join('');
+    return `<div class="ix-o"><div class="ix-th" ${r.frame ? `style="background-image:url('${FRAME(r.code)}')"` : ''}>${r.frame ? '' : 'no frame'}</div><div style="min-width:0">
+      <div class="ix-oh"><span class="gx-cc" title="${esc(GX.countries[r.country].name)}">${esc(r.country)}</span><a class="acct" href="${esc(prof(r))}" target="_blank" rel="noopener">${r.platform === 'douyin' ? esc(r.name || r.handle) : '@' + esc(r.handle)}</a><span class="meta">${agoTxt(r.age_d)} · ${kfmt(r.followers)} followers</span>
+        <span class="ix-x" title="${m} ÷ followers">${fmt(r.x, r.x < 10 ? 1 : 0)}×</span><span class="meta">${fmt(r[m])} ${m}</span></div>
+      ${hook}<div class="ix-s"><b>On screen:</b> ${scr}</div><div class="ix-chips">${chips}</div>
+      <div class="ix-acts"><a href="${esc(r.url)}" target="_blank" rel="noopener">Open ${r.platform === 'douyin' ? 'on Douyin' : 'reel'} ↗</a></div></div></div>`;
+  }).join('') : `<p class="empty">No breakouts in the last ${days} days with these filters.</p>`;
+  document.getElementById('gx-more').style.display = feed.length > GS.shown ? '' : 'none';
+  document.getElementById('gx-pats').innerHTML = pt.length ? `<tr><th>Pattern</th><th>Breakouts abroad</th><th class="num">English niche</th><th class="num">Gap</th></tr>` + pt.map(r =>
+    `<tr><td style="font-weight:600">${esc(r.p)}</td><td style="white-space:nowrap"><span class="ix-mb" style="width:${Math.round(r.as * 1.6)}px"></span>${Math.round(r.as)}% <span class="meta">(${r.a})</span></td>
+     <td class="num">${Math.round(r.es)}% <span class="meta">(${r.e})</span></td><td class="num ix-gap ${REAL(r.p) ? r.gap : ''}" ${REAL(r.p) ? '' : 'title="Catch-all, not a hook pattern to adapt"'}>${!REAL(r.p) ? '<span class="meta">catch-all</span>' : r.gap === 'up' ? '▲ untapped' : r.gap === 'dn' ? '▼ English-heavy' : '≈ shared'}</td></tr>`).join('')
+    : '<tr><td class="empty">No read hooks yet: run <code>publisher.py intel global process</code>.</td></tr>';
+  const keys = Object.keys(gxTraits({}));
+  const share = (a, k) => a.length ? a.filter(r => gxTraits(r)[k]).length / a.length * 100 : null;
+  const enT = en.map(r => ({ ...r, spoken: r.spoken, screen: r.screen }));
+  const rows = keys.map(k => ({ k, a: share(out, k), e: share(enT, k) })).filter(f => f.a != null);
+  const mx = Math.max(1, ...rows.map(f => Math.max(f.a || 0, f.e || 0)));
+  document.getElementById('gx-fmt').innerHTML = rows.length ? rows.map(f =>
+    `<div class="ix-fs"><span>${esc(f.k)}</span><span><div class="b" style="width:${f.a / mx * 100}%;background:var(--series-grid)"></div><div class="b" style="width:${(f.e || 0) / mx * 100}%;background:var(--neutral-bar)"></div></span>
+     <span style="text-align:right;font-weight:700">${Math.round(f.a)}%<br><span class="meta" style="font-weight:400">${f.e == null ? '—' : Math.round(f.e) + '%'}</span></span></div>`).join('') : '<p class="empty">No breakouts in this period.</p>';
+  const days2 = +gxv('gx-period');
+  document.getElementById('gx-ctr').innerHTML = `<tr><th>Country</th><th>Source</th><th class="num">Reels</th><th class="num">Breakouts</th><th class="num">Talking-head share</th><th>Top pattern</th><th class="num">Median length</th></tr>` +
+    Object.entries(GX.countries).map(([c, v]) => {
+      const rs = GX.reels.filter(r => r.country === c && r.age_d <= days2), bs = rs.filter(r => r.breakout);
+      const shown = GS.fmt === 'th' ? bs.filter(r => r.talking_head === 1) : bs;
+      const pc = {}; shown.filter(r => r.pattern && REAL(r.pattern) && r.pattern !== 'Untranslated').forEach(r => pc[r.pattern] = (pc[r.pattern] || 0) + 1);
+      const tp = Object.entries(pc).sort((a, b) => b[1] - a[1])[0];
+      const terms = GX.queries.filter(q => q.country === c).map(q => q.query).join(' · ');
+      return `<tr title="Search terms: ${esc(terms)}"><td>${esc(c)} <span class="meta" style="font-weight:400">${esc(v.name)}</span></td><td>${v.platform === 'douyin' ? 'Douyin' : 'Instagram'}</td><td class="num">${rs.length}</td><td class="num">${bs.length}</td><td class="num">${thShare(bs) != null ? Math.round(thShare(bs)) + '%' : '—'}</td><td>${tp ? esc(tp[0]) + ` <span class="meta">(${tp[1]})</span>` : '—'}</td><td class="num">${med(shown.map(r => r.dur)) != null ? Math.round(med(shown.map(r => r.dur))) + ' s' : '—'}</td></tr>`;
+    }).join('');
+}
+async function loadGlobal() {
+  if (gxLoading) return gxLoading;
+  gxLoading = (async () => {
+    const r = await fetch(API('/api/global'));
+    if (r.status === 404) throw new Error('this dashboard is an older version: stop it (Ctrl+C) and start it again');
+    GX = await r.json();
+    if (!IX) await loadIntel().catch(() => {});
+    const cs = document.getElementById('gx-country');
+    cs.innerHTML = '<option value="">All countries</option>' + Object.entries(GX.countries).map(([c, v]) => `<option value="${c}">${esc(v.name)}</option>`).join('');
+    const ps = document.getElementById('gx-pat');
+    ps.innerHTML = '<option value="">All hook patterns</option>' + GPATS.map(p => `<option>${esc(p)}</option>`).join('');
+    document.getElementById('gx-meta').textContent = `${GX.queries.length} search terms in 5 countries · last searched ${GX.generated ? dLong(GX.generated) : 'never'}`;
+    const b = document.getElementById('gx-scrape'); b.disabled = !GX.token;
+    b.title = GX.token ? b.title : 'Needs an Apify token: run publisher.py auth apify in your own terminal';
+    renderGlobal();
+  })();
+  try { await gxLoading; } finally { gxLoading = null; }
+}
+['gx-country', 'gx-period', 'gx-pat'].forEach(id => document.getElementById(id).addEventListener('change', () => { GS.shown = 20; renderGlobal(); }));
+document.querySelectorAll('[data-gf]').forEach(b => b.addEventListener('click', () => {
+  GS.fmt = b.dataset.gf; GS.shown = 20; document.querySelectorAll('[data-gf]').forEach(x => x.classList.toggle('on', x === b)); renderGlobal(); }));
+document.querySelectorAll('[data-gs]').forEach(b => b.addEventListener('click', () => {
+  GS.sort = b.dataset.gs; document.querySelectorAll('[data-gs]').forEach(x => x.classList.toggle('on', x === b)); renderGlobal(); }));
+document.getElementById('gx-more').addEventListener('click', () => { GS.shown += 20; renderGlobal(); });
+document.getElementById('gx-scrape').addEventListener('click', async e => {
+  const b = e.target; b.disabled = true; b.textContent = 'Searching… (several minutes)';
+  try { const j = await ixPost('/api/global/scrape'); b.textContent = `Done: ${j.reels} reels, ${j.processed ?? 0} hooks`; GX = null; await loadGlobal(); }
+  catch (err) { alert('Scrape failed: ' + err.message); b.textContent = 'Scrape now'; b.disabled = false; }
+});
+if (location.hash === '#global') showTab('global');
 
 async function load() {
   loadCal().catch(e => document.getElementById('notes').insertAdjacentHTML('beforeend', `<div class="note err">Calendar failed to load: ${esc(e.message)}</div>`));
